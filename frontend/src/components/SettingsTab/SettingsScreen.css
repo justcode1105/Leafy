@@ -1,0 +1,251 @@
+body.light {
+  --bg-color: #f4f7f5;
+  --card-bg: #ffffff;
+  --text-main: #1f2937;
+  --text-muted: #6b7280;
+  --border-color: #e5e7eb;
+}
+
+body.dark {
+  --bg-color: #111827;
+  --card-bg: #1f2937;
+  --text-main: #f3f4f6;
+  --text-muted: #cbd5e1;
+  --border-color: #374151;
+  --primary-light: #263b35;
+  background-color: var(--bg-color);
+  color: var(--text-main);
+  color-scheme: dark;
+}
+
+.settings-screen {
+  width: min(100% - 32px, 620px);
+  margin: 32px auto;
+  padding: 24px;
+  background: var(--card-bg);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: var(--shadow-soft);
+}
+
+.settings-screen h2 {
+  margin: 0 0 24px;
+}
+
+.settings-screen section {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color);
+}
+
+.settings-screen h3 {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.settings-screen .profile-section {
+  padding-top: 0;
+  border-top: none;
+}
+
+.settings-screen .profile-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: rgba(44, 94, 59, 0.05);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.settings-screen .profile-avatar {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid rgba(44, 94, 59, 0.2);
+  background: #fff;
+}
+
+.settings-screen .profile-summary h3 {
+  margin: 0;
+  color: var(--text-main);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+.settings-screen .profile-summary p {
+  margin: 4px 0 0;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.settings-screen .avatar-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-screen .avatar-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.settings-screen .avatar-option {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: rgba(148, 163, 184, 0.08);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.settings-screen .avatar-option img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.settings-screen .avatar-option.selected {
+  border-color: var(--primary-green);
+  box-shadow: 0 0 0 2px rgba(44, 94, 59, 0.12);
+}
+
+.settings-screen button {
+  min-height: 42px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+}
+
+.settings-screen button:hover {
+  border-color: var(--primary-green);
+  background: var(--primary-light);
+}
+
+body.dark .settings-screen button:hover {
+  background: #263b35;
+}
+
+.settings-screen .theme-button {
+  text-align: center;
+  font-weight: 700;
+}
+
+.settings-screen .theme-button.active {
+  background: var(--primary-green);
+  border-color: var(--primary-green);
+  color: #ffffff;
+}
+
+.settings-screen .back-button {
+  width: auto;
+  text-align: center;
+}
+
+body.dark .main-app-container,
+body.dark .dashboard-card,
+body.dark .settings-screen,
+body.dark .result-container,
+body.dark .results-panel,
+body.dark .disease-screen,
+body.dark .garden-dashboard-container,
+body.dark .weather-widget,
+body.dark .history-screen,
+body.dark .trivia-screen,
+body.dark .auth-container,
+body.dark .loading-screen {
+  color: var(--text-main) !important;
+}
+
+body.dark .dashboard-card,
+body.dark .result-container,
+body.dark .history-screen,
+body.dark .trivia-screen,
+body.dark .auth-container,
+body.dark .loading-screen,
+body.dark .weather-widget {
+  background: var(--card-bg) !important;
+  border-color: var(--border-color) !important;
+}
+
+body.dark h1,
+body.dark h2,
+body.dark h3,
+body.dark h4,
+body.dark p,
+body.dark label,
+body.dark span,
+body.dark li,
+body.dark .weather-label,
+body.dark .weather-details,
+body.dark .weather-location {
+  color: var(--text-main);
+}
+
+body.dark input,
+body.dark textarea,
+body.dark select,
+body.dark pre,
+body.dark .dropzone-box,
+body.dark .result-section,
+body.dark .history-item,
+body.dark .garden-tab,
+body.dark .tab-btn {
+  background: #273449 !important;
+  color: var(--text-main) !important;
+  border-color: #4b5d73 !important;
+}
+
+body.dark input::placeholder,
+body.dark textarea::placeholder {
+  color: #aab7c8;
+}
+
+body.dark .garden-dashboard-container.layout-horizontal-ground,
+body.dark .garden-dashboard-container.layout-vertical-wall {
+  color: var(--text-main);
+}
+
+body.dark .plot-cell,
+body.dark .maintenance-task-row,
+body.dark .garden-photo-modal,
+body.dark .results-article {
+  background: #1f2937 !important;
+  color: var(--text-main) !important;
+  border-color: #4b5d73 !important;
+}
+
+body.dark .plot-cell h3,
+body.dark .plot-cell p,
+body.dark .plot-cell span,
+body.dark .maintenance-task-row p,
+body.dark .results-article p {
+  color: var(--text-main) !important;
+}
+
+body.dark .weather-advisory {
+  background: #3b3020 !important;
+  color: #f6d58b !important;
+  border-color: #80652f !important;
+}
+
+body.dark button:not(.theme-button.active) {
+  color: var(--text-main);
+}

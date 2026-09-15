@@ -1,0 +1,180 @@
+.first-use-tutorial {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg-color);
+  color: var(--text-main);
+}
+
+.tutorial-card {
+  width: min(100%, 680px);
+  padding: clamp(24px, 6vw, 56px);
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.tutorial-header,
+.tutorial-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tutorial-label,
+.tutorial-step-number,
+.tutorial-count {
+  color: var(--primary-green);
+  font-family: monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.tutorial-skip,
+.tutorial-back,
+.tutorial-primary {
+  min-height: 42px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.tutorial-skip,
+.tutorial-back {
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-main);
+}
+
+.tutorial-primary {
+  margin-left: auto;
+  border: 1px solid var(--primary-green);
+  background: var(--primary-green);
+  color: #ffffff;
+}
+
+.tutorial-progress {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin: 32px 0 48px;
+}
+
+.tutorial-progress span {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-color);
+}
+
+.tutorial-progress span.complete {
+  background: var(--primary-green);
+}
+
+.tutorial-step-number {
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+}
+
+.tutorial-fab-demo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  margin: 0 0 24px;
+}
+
+.tutorial-fab-spot {
+  position: absolute;
+  right: 16px;
+  bottom: 18px;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: rgba(76, 175, 80, 0.12);
+}
+
+.tutorial-fab-button {
+  position: absolute;
+  right: 30px;
+  bottom: 30px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2c5e3b, #4caf50);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 28px rgba(44, 94, 59, 0.28);
+}
+
+.tutorial-fab-button svg {
+  width: 30px;
+  height: 30px;
+}
+
+.tutorial-card h1 {
+  max-width: 520px;
+  margin-bottom: 16px;
+  color: var(--text-main);
+  font-size: clamp(2rem, 6vw, 4rem);
+  line-height: 1.05;
+}
+
+.tutorial-card > p {
+  max-width: 540px;
+  margin-bottom: 40px;
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  line-height: 1.75;
+}
+
+.tutorial-count {
+  margin: 20px 0 0;
+  color: var(--text-muted);
+  text-align: right;
+  letter-spacing: 0.04em;
+}
+
+body.dark .tutorial-card {
+  background: #1f2937;
+}
+
+body.dark .tutorial-skip,
+body.dark .tutorial-back {
+  border-color: #4b5d73;
+}
+
+@media (max-width: 520px) {
+  .first-use-tutorial {
+    padding: 12px;
+  }
+
+  .tutorial-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .tutorial-skip {
+    width: 100%;
+  }
+
+  .tutorial-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .tutorial-primary,
+  .tutorial-back {
+    width: 100%;
+    margin-left: 0;
+    text-align: center;
+  }
+}

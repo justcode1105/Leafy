@@ -1,0 +1,61 @@
+.garden-3d-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 18px 40px;
+}
+
+.garden-3d-page-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.garden-3d-page-title {
+  flex: 1;
+  min-width: 180px;
+}
+
+.garden-3d-page-kicker {
+  display: inline-block;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #2e7d32;
+  font-weight: 800;
+}
+
+.garden-3d-page-title h2 {
+  margin: 6px 0 0;
+  font-size: clamp(1.3rem, 2vw, 2rem);
+  color: #1f2d23;
+}
+
+.garden-page-nav-btn {
+  border: none;
+  border-radius: 12px;
+  background: #eaf7ec;
+  color: #1f5f2d;
+  padding: 10px 16px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.garden-3d-page-visual {
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(46, 125, 50, 0.12);
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.04);
+}
+
+@media (max-width: 720px) {
+  .garden-3d-page-header {
+    align-items: stretch;
+  }
+
+  .garden-page-nav-btn {
+    flex: 1;
+  }
+}

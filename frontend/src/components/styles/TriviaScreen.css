@@ -1,0 +1,91 @@
+/* TriviaScreen.css */
+.trivia-container {
+  padding: 20px;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.trivia-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.trivia-header h2 {
+  color: var(--primary-green);
+  font-size: 1.5rem;
+}
+
+.score-pill {
+  background-color: var(--primary-light);
+  color: var(--primary-green);
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-weight: bold;
+  font-size: 1rem;
+}
+
+.question-card {
+  background-color: var(--card-bg);
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  border: 1px solid var(--border-color);
+}
+
+.question-text {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin-bottom: 24px;
+  color: var(--text-main);
+}
+
+.options-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.option-btn {
+  padding: 16px;
+  text-align: left;
+  background-color: var(--card-bg);
+  color: var(--text-main);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.option-btn:hover:not(:disabled) {
+  border-color: var(--primary-green);
+  background-color: #f8fafc;
+}
+
+/* Dynamic states added via React classes */
+.option-btn.correct {
+  background-color: #dcfce7;
+  border-color: #22c55e;
+  color: #14532d;
+}
+
+.option-btn.incorrect {
+  background-color: #fee2e2;
+  border-color: #ef4444;
+  color: #7f1d1d;
+}
+
+.next-btn {
+  margin-top: 24px;
+  padding: 12px 24px;
+  background-color: var(--primary-green);
+  color: white;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: 1rem;
+  font-weight: bold;
+  cursor: pointer;
+  width: 100%;
+}

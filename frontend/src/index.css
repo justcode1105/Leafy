@@ -1,0 +1,179 @@
+/* index.css */
+:root {
+  /* Earthy, natural color palette */
+  --primary-green: #2c5e3b;
+  --primary-light: #e8f5e9;
+  --accent-green: #25D366;
+  --bg-color: #f4f7f5;
+  --card-bg: #ffffff;
+  --text-main: #1f2937;
+  --text-muted: #6b7280;
+  --border-color: #e5e7eb;
+  --surface-alt: #f8fafc;
+  --surface-muted: #f3f4f6;
+  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+}
+
+body.dark {
+  --bg-color: #0f172a;
+  --card-bg: #111827;
+  --surface-alt: #1f2937;
+  --surface-muted: #0b1220;
+  --text-main: #f3f4f6;
+  --text-muted: #cbd5e1;
+  --border-color: #334155;
+  --primary-light: #1f3a2e;
+  --shadow-soft: 0 12px 28px rgba(2, 6, 23, 0.45);
+  background-color: var(--bg-color);
+  color: var(--text-main);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  min-height: 100%;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--bg-color);
+  color: var(--text-main);
+  line-height: 1.6;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  padding-bottom: env(safe-area-inset-bottom);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+button {
+  font-family: inherit;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+button:active {
+  transform: scale(0.97);
+}
+
+.camera-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px 36px;
+  background: linear-gradient(180deg, #edf9ee 0%, #f7f9f6 38%, #eef3ef 100%);
+}
+
+.camera-screen__content {
+  width: min(100%, 460px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.camera-screen__title {
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+  font-weight: 700;
+  color: var(--primary-green);
+  text-align: center;
+}
+
+.camera-stage {
+  width: 100%;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #0f172a;
+  box-shadow: var(--shadow-soft);
+  border: 1px solid rgba(44, 94, 59, 0.12);
+}
+
+.camera-video,
+.camera-preview-image {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 420px;
+  height: min(70vh, 560px);
+  object-fit: cover;
+  background: linear-gradient(135deg, #0b1220, #1f2937);
+}
+
+.camera-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.camera-actions--review {
+  gap: 14px;
+}
+
+.camera-action-btn {
+  min-width: 148px;
+}
+
+.camera-canvas {
+  display: none;
+}
+
+.start-btn,
+.clear-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 12px 20px;
+  font-size: 0.98rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.start-btn {
+  background: var(--primary-green);
+  color: white;
+  box-shadow: 0 12px 28px rgba(44, 94, 59, 0.22);
+}
+
+.start-btn:hover {
+  box-shadow: 0 16px 30px rgba(44, 94, 59, 0.3);
+}
+
+.clear-btn {
+  background: #ffffff;
+  color: var(--primary-green);
+  border: 1px solid rgba(44, 94, 59, 0.2);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+}
+
+.clear-btn:hover {
+  background: #f8fafc;
+}
+
+@media (max-width: 420px) {
+  .camera-screen {
+    padding-inline: 14px;
+  }
+
+  .camera-screen__content {
+    gap: 14px;
+  }
+
+  .camera-action-btn {
+    width: 100%;
+  }
+
+  .camera-video,
+  .camera-preview-image {
+    min-height: 320px;
+    height: 52vh;
+  }
+}

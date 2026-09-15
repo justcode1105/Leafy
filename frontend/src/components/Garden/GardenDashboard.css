@@ -1,0 +1,990 @@
+.garden-dashboard-container {
+  padding: 24px;
+  max-width: 900px;
+  margin: 0 auto;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #1e293b;
+  box-sizing: border-box;
+  background: #fbf7f4;
+}
+
+body.dark .garden-dashboard-container {
+  color: #e2e8f0;
+  background: #0f172a;
+  border: 1px solid #334155;
+}
+
+.garden-dashboard-container.layout-horizontal-ground {
+  background: #fbf7f4;
+  border-top: 6px solid #8d6e63;
+  background-image: linear-gradient(rgba(251, 247, 244, 0.96), rgba(251, 247, 244, 0.96)), repeating-linear-gradient(0deg, transparent 0 22px, rgba(141, 110, 99, 0.08) 23px 24px);
+}
+
+body.dark .garden-dashboard-container.layout-horizontal-ground {
+  background: #111827;
+  border-top-color: #a78bfa;
+  background-image: linear-gradient(rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.96)), repeating-linear-gradient(0deg, transparent 0 22px, rgba(167, 139, 250, 0.08) 23px 24px);
+}
+
+.garden-dashboard-container.layout-vertical-wall {
+  background: #f0f4f8;
+  border-top: 6px solid #374151;
+  background-image: linear-gradient(rgba(240, 244, 248, 0.96), rgba(240, 244, 248, 0.96)), repeating-linear-gradient(90deg, transparent 0 30px, rgba(55, 65, 81, 0.08) 31px 32px);
+}
+
+body.dark .garden-dashboard-container.layout-vertical-wall {
+  background: #111827;
+  border-top-color: #60a5fa;
+  background-image: linear-gradient(rgba(17, 24, 39, 0.96), rgba(17, 24, 39, 0.96)), repeating-linear-gradient(90deg, transparent 0 30px, rgba(96, 165, 250, 0.08) 31px 32px);
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dashboard-header h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+body.dark .dashboard-header h2,
+body.dark .progress-labels,
+body.dark .garden-tab,
+body.dark .note-date,
+body.dark .no-notes-text,
+body.dark .plant-search-input,
+body.dark .dashboard-header-actions,
+body.dark .bulk-action-btn,
+body.dark .secondary-btn,
+body.dark .back-home-btn,
+body.dark .add-plant-btn,
+body.dark .tab-btn {
+  color: #e2e8f0;
+}
+
+.back-home-btn, .add-plant-btn {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.add-plant-btn {
+  background: #2e7d32;
+  color: #fff;
+  border: none;
+}
+
+.secondary-btn {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.dashboard-header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.garden-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.garden-tab {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.garden-tab.active {
+  background: #e8f5e9;
+  color: #1b5e20;
+  border-color: #86efac;
+}
+
+.bulk-actions-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.bulk-action-btn {
+  border: none;
+  background: #e0f2fe;
+  color: #075985;
+  border-radius: 5px;
+  font-weight: 700;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.bulk-action-btn.weed {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.search-filter-row {
+  margin-top: 12px;
+}
+
+.plant-search-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  box-sizing: border-box;
+  background: #ffffff;
+}
+
+body.dark .plant-search-input,
+body.dark .note-input-field,
+body.dark .notes-list-container,
+body.dark .garden-photo-modal,
+body.dark .tab-btn,
+body.dark .garden-tab,
+body.dark .back-home-btn,
+body.dark .secondary-btn,
+body.dark .bulk-action-btn {
+  background: #111827;
+  border-color: #475569;
+  color: #e2e8f0;
+}
+
+body.dark .plant-search-input::placeholder,
+body.dark .note-input-field::placeholder {
+  color: #94a3b8;
+}
+
+.global-progress-section {
+  background: transparent;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+
+.progress-labels {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 8px;
+  color: #2e7d32;
+}
+
+.progress-bar-track {
+  width: 100%;
+  height: 10px;
+  background: #e2e8f0;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4ade80, #16a34a);
+  transition: width 0.4s ease;
+}
+
+.garden-sensor-panel {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(59, 130, 246, 0.08));
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  box-sizing: border-box;
+}
+
+.garden-sensor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.garden-sensor-label {
+  display: inline-block;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #2e7d32;
+  margin-bottom: 4px;
+}
+
+.garden-sensor-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #0f172a;
+}
+
+.garden-sensor-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sensor-btn {
+  appearance: none;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  background: #ecfdf5;
+  color: #166534;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sensor-btn.secondary {
+  background: #eff6ff;
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #1d4ed8;
+}
+
+.garden-sensor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  font-size: 0.78rem;
+  color: #475569;
+}
+
+.garden-sensor-grid strong {
+  color: #0f172a;
+}
+
+.dashboard-tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.tab-btn {
+  flex: 1 1 150px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.tab-btn.active {
+  background: #e8f5e9;
+  color: #2e7d32;
+  border-color: #86efac;
+}
+
+.tab-btn:hover {
+  transform: translateY(-1px);
+}
+
+/* Modals */
+.garden-photo-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 16px;
+}
+
+.garden-photo-modal {
+  background: #ffffff;
+  padding: 24px;
+  border-radius: 12px;
+  max-width: 400px;
+  width: 100%;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+  box-sizing: border-box;
+}
+
+.garden-photo-modal h3 {
+  margin-top: 0;
+  color: #0f172a;
+}
+
+.notes-list-container {
+  max-height: 150px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 8px;
+  background: #f8fafc;
+}
+
+.note-item {
+  font-size: 0.8rem;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+
+.note-item:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.note-date {
+  font-weight: 700;
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.note-input-field {
+  width: 100%;
+  height: 60px;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+  font-family: inherit;
+  font-size: 0.85rem;
+}
+
+.no-notes-text {
+  font-size: 0.85rem;
+  color: #64748b;
+  text-align: center;
+  margin: 10px 0;
+}
+
+.garden-photo-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-primary {
+  background: #2e7d32;
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.modal-secondary {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Virtual Plot Canvas Styles */
+.virtual-plot-canvas {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  min-height: 290px;
+  box-sizing: border-box;
+  width: 100%;
+  overflow: auto;
+  border-radius: 12px;
+}
+
+.virtual-plot-canvas.ground-flat-grid {
+  background: #785a46;
+  box-shadow: inset 0 6px 16px rgba(0,0,0,0.25);
+  border: 10px solid #5c4033;
+  padding: 14px;
+}
+
+.virtual-plot-canvas.vertical-shelf-grid {
+  background: #1e293b;
+  box-shadow: inset 0 6px 16px rgba(0,0,0,0.4);
+  border: 4px solid #0f172a;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 10px;
+  box-shadow: inset 10px 0 0 rgba(148, 163, 184, 0.18), inset -10px 0 0 rgba(15, 23, 42, 0.32), 0 10px 24px rgba(15, 23, 42, 0.22);
+}
+
+.plot-cell {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 8px;
+  position: relative;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  min-height: 125px;
+  cursor: pointer;
+}
+
+.plot-cell.ground-bed-cell {
+  border-top: 5px solid #2e7d32;
+}
+
+.plot-cell.wall-pocket-cell {
+  border-left: 6px solid #3b82f6;
+  border-top: none;
+  background: #f8fafc;
+}
+
+.plot-cell.empty-slot {
+  background: rgba(255,255,255,0.15);
+  border: 2px dashed rgba(255,255,255,0.5);
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 80px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.plot-empty-state {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(255,255,255,0.9);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.plot-cell:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 16px rgba(0,0,0,0.18);
+}
+
+.plot-cell.has-issue {
+  border-color: #ea580c;
+}
+
+.plot-cell-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cell-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cell-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #334155;
+}
+
+.cell-day {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.delete-plant-cell-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+}
+
+.delete-plant-cell-btn:hover {
+  color: #dc2626;
+}
+
+.plot-plant-info h3 {
+  margin: 0 0 3px 0;
+  font-size: 0.75rem;
+  color: #0f172a;
+  line-height: 1.15;
+}
+
+.maturity-indicator {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.6rem;
+  color: #475569;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.growth-time-left {
+  margin-bottom: 4px;
+  font-size: 0.6rem;
+  color: #587344;
+  font-weight: 600;
+}
+
+.mini-health-bar {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.care-stats-text {
+  font-size: 0.55rem;
+  color: #64748b;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.plot-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.action-btn {
+  padding: 6px 4px;
+  border: none;
+  border-radius: 5px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s;
+  text-align: center;
+}
+
+.action-btn:hover {
+  opacity: 0.9;
+}
+
+.action-btn.water {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.action-btn.weed {
+  background: #fef08a;
+  color: #854d0e;
+}
+
+.action-btn.note {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.action-btn.disease {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.action-btn.harvest {
+  background: #eab308;
+  color: #ffffff;
+  grid-column: span 2;
+  font-weight: 700;
+}
+
+/* Maintenance Section */
+.maintenance-section {
+  background: #fff;
+  padding: 24px;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  border: 1px solid #e2e8f0;
+  box-sizing: border-box;
+}
+
+.maintenance-task-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid #f1f5f9;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.task-info h4 {
+  margin: 0 0 4px 0;
+}
+
+.task-info p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
+.task-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.task-action-btn {
+  padding: 8px 14px;
+  background: #e8f5e9;
+  color: #2e7d32;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.task-action-btn.delete {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.top-summary-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+  align-items: stretch;
+}
+
+.danger-btn {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.danger-btn:hover {
+  background: #f87171;
+  color: #fff;
+}
+
+@media (max-width: 640px) {
+  .garden-dashboard-container {
+    padding: 12px;
+  }
+
+  .top-summary-row {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dashboard-header h2 {
+    text-align: center;
+  }
+
+  .dashboard-header-actions {
+    justify-content: center;
+  }
+
+  .virtual-plot-canvas {
+    grid-template-columns: 1fr !important;
+  }
+
+  .plot-cell {
+    min-height: auto;
+  }
+
+  .maintenance-task-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .task-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+.attention-flag {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #ea580c;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  padding: 6px 10px;
+  border-radius: 8px;
+  display: inline-block;
+}
+
+.maintenance-weather-note {
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin: 0 0 14px 0;
+}
+
+.virtual-plot-canvas.weather-night {
+  filter: brightness(0.78) saturate(0.9);
+}
+
+.virtual-plot-canvas.weather-rain {
+  filter: brightness(0.9) saturate(0.85);
+}
+
+.garden-3d-shell {
+  background: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 18px;
+  box-shadow: 0 10px 18px rgba(15, 23, 42, 0.04);
+}
+
+.garden-3d-fab {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  width: 64px;
+  height: 64px;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2c5e3b, #4b845c);
+  box-shadow: 0 18px 28px rgba(44, 94, 59, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 40;
+}
+
+.garden-3d-fab-image {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+
+.garden-3d-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.garden-3d-label {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #2563eb;
+}
+
+.garden-3d-topbar h3 {
+  margin: 6px 0 0;
+  font-size: 1.05rem;
+  color: #0f172a;
+}
+
+.garden-3d-badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.garden-3d-badge {
+  background: rgba(46, 125, 50, 0.08);
+  color: #166534;
+  border: 1px solid rgba(46, 125, 50, 0.18);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.garden-3d-canvas {
+  width: 100%;
+  min-height: 300px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(210, 234, 217, 0.4), rgba(233, 245, 236, 0.9));
+  overflow: hidden;
+  border: 1px solid rgba(46, 125, 50, 0.14);
+}
+
+.garden-3d-canvas canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 300px;
+}
+
+.garden-3d-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.garden-3d-stats div {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.garden-3d-stats span {
+  font-size: 0.7rem;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.garden-3d-stats strong {
+  font-size: 0.9rem;
+  color: #0f172a;
+}
+
+.garden-3d-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 120px;
+  justify-content: center;
+  align-items: center;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  color: #475569;
+  padding: 20px;
+  margin-bottom: 18px;
+}
+
+.rain-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.raindrop {
+  position: absolute;
+  top: -10%;
+  width: 2px;
+  height: 18px;
+  background: linear-gradient(180deg, rgba(191,219,254,0), rgba(191,219,254,0.7));
+  animation: raindrop-fall 1.1s linear infinite;
+}
+
+@keyframes raindrop-fall {
+  0% { transform: translateY(0); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translateY(420px); opacity: 0; }
+}
+
+.plant-visual {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 2;
+}
+
+.plant-stem {
+  position: relative;
+  width: 6px;
+  background: linear-gradient(180deg, #4ade80, #15803d);
+  border-radius: 3px;
+  transition: height 0.6s ease;
+  display: flex;
+  justify-content: center;
+}
+
+.plant-visual.seedling .plant-stem {
+  background: linear-gradient(180deg, #86efac, #4ade80);
+}
+
+.plant-visual.wilted .plant-stem {
+  background: linear-gradient(180deg, #d6d3d1, #a8a29e);
+}
+
+.plant-crown {
+  position: absolute;
+  top: -14px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.85);
+  padding: 1px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.plant-soil-line {
+  position: absolute;
+  bottom: 0;
+  left: 10%;
+  right: 10%;
+  height: 3px;
+  background: rgba(0,0,0,0.12);
+  border-radius: 2px;
+}
+
+.health-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.7rem;
+  color: #64748b;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.health-indicator .mini-health-bar {
+  flex: 1;
+}

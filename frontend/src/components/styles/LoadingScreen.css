@@ -1,0 +1,27 @@
+.loading-page {
+  align-items: center;
+  background: linear-gradient(
+    to top right,
+    rgba(1, 56, 8, 0.9) 10%,
+    rgba(51, 158, 51, 0.9) 65%,
+    rgba(26, 117, 14, 0.9) 125% 
+  );
+  display: flex;
+  justify-content: center;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 9999;
+  transition: opacity 1s;
+}
+
+.phrase-box {
+  display: flex;
+  flex-flow: column;
+  height: 150px;
+  overflow: hidden;
+  width: 100%;
+  max-width: 320px;
+}

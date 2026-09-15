@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "short_name": "Leafy",
+  "name": "Leafy - Herb Identifier and Garden Manager",
+  "description": "Identify herbs, manage your garden, and track growth offline-ready",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ],
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "browser"],
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#2c5e3b"
+}

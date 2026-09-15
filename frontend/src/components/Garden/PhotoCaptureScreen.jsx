@@ -1,0 +1,63 @@
+import { useRef, useEffect } from 'react';
+import localforage from 'localforage';
+
+export default function PhotoCaptureScreen({ gardenState, updateGarden, setCurrentScreen, plantIndex }) {
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      .then(stream => { if (videoRef.current) videoRef.current.srcObject = stream; })
+      .catch(err => console.error("Camera access denied", err));
+      
+    return () => {
+      if (videoRef.current?.srcObject) {
+        videoRef.current.srcObject.getTracks().forEach(t => t.stop());
+      }
+    };
+  }, []);
+
+  const takePhoto = async () => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    
+    const photoData = canvas.toDataURL('image/jpeg', 0.8);
+    const photoId = `photo_${Date.now()}`;
+    
+    // Save heavy photo to IndexedDB, NOT localStorage
+    await localforage.setItem(photoId, photoData);
+
+    const plants = [...gardenState.plants];
+    plants[plantIndex].photoKeys.push({ id: photoId, date: new Date().getTime() });
+    plants[plantIndex].lastPhotoDate = new Date().getTime();
+    plants[plantIndex].lastWatered = new Date().getTime(); // Counting photo capture as maintenance 
+    
+    updateGarden({ ...gardenState, plants });
+    setCurrentScreen('garden_dashboard');
+  };
+
+  return (
+    <div style={{ padding: '20px', maxWidth: '500px', margin: '0 auto', textAlign: 'center' }}>
+      <h2>Capture Progress</h2>
+      <p>Align your {gardenState.plants[plantIndex].name} in the frame.</p>
+      
+      <div style={{ position: 'relative', width: '100%', borderRadius: '12px', overflow: 'hidden' }}>
+        <video ref={videoRef} autoPlay playsInline style={{ width: '100%' }} />
+        {/* Transparent Guide Grid */}
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gridTemplateRows: '1fr 1fr 1fr' }}>
+           <div style={{ borderRight: '1px solid rgba(255,255,255,0.4)', borderBottom: '1px solid rgba(255,255,255,0.4)' }}></div>
+           {/* ... grid styling ... */}
+        </div>
+      </div>
+      
+      <canvas ref={canvasRef} style={{ display: 'none' }} />
+      <div style={{ marginTop: '20px', display: 'flex', gap: '10px' }}>
+        <button onClick={() => setCurrentScreen('garden_dashboard')} style={{ flex: 1, padding: '15px' }}>Skip</button>
+        <button onClick={takePhoto} style={{ flex: 2, padding: '15px', background: '#4CAF50', color: 'white', borderRadius: '8px' }}>Take Photo</button>
+      </div>
+    </div>
+  );
+}
