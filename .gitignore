@@ -37,6 +37,10 @@ node_modules/
 **/.env.*
 **/*.env
 
+# Keep safe configuration templates in version control.
+!.env.example
+!**/.env.example
+
 # Build outputs
 dist/
 build/

@@ -7,12 +7,13 @@ body.light {
 }
 
 body.dark {
-  --bg-color: #111827;
-  --card-bg: #1f2937;
-  --text-main: #f3f4f6;
-  --text-muted: #cbd5e1;
-  --border-color: #374151;
-  --primary-light: #263b35;
+  --bg-color: #000000;
+  --card-bg: #0a0d0b;
+  --text-main: #f4f7f5;
+  --text-muted: #dfeae1;
+  --border-color: rgba(255, 255, 255, 0.05);
+  --primary-green: #173d2f;
+  --primary-light: #0d1b17;
   background-color: var(--bg-color);
   color: var(--text-main);
   color-scheme: dark;
@@ -140,7 +141,17 @@ body.dark {
 }
 
 body.dark .settings-screen button:hover {
-  background: #263b35;
+  background: #0d1b17;
+}
+
+body.dark * {
+  border-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+body.dark button:not(.theme-button.active) {
+  background: var(--card-bg);
+  border-color: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
 }
 
 .settings-screen .theme-button {
@@ -247,5 +258,30 @@ body.dark .weather-advisory {
 }
 
 body.dark button:not(.theme-button.active) {
+  background: var(--card-bg);
+  border-color: var(--border-color);
   color: var(--text-main);
+}
+
+body.dark .app-header,
+body.dark .auth-wrapper,
+body.dark .main-app-container,
+body.dark .garden-insights-device,
+body.dark .result-container,
+body.dark .settings-screen,
+body.dark .dashboard-card,
+body.dark .weather-widget,
+body.dark .results-panel,
+body.dark .history-screen,
+body.dark .trivia-screen,
+body.dark .loading-screen,
+body.dark .ai-chatbot-shell,
+body.dark .tutorial-card,
+body.dark .about-panel,
+body.dark .assistance-screen form,
+body.dark .result-card,
+body.dark .details-box {
+  background: var(--card-bg) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-main) !important;
 }

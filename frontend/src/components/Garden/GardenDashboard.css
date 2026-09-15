@@ -9,9 +9,9 @@
 }
 
 body.dark .garden-dashboard-container {
-  color: #e2e8f0;
-  background: #0f172a;
-  border: 1px solid #334155;
+  color: #f5f7f6;
+  background: #020403;
+  border: 1px solid #1d3a2d;
 }
 
 .garden-dashboard-container.layout-horizontal-ground {
@@ -21,9 +21,9 @@ body.dark .garden-dashboard-container {
 }
 
 body.dark .garden-dashboard-container.layout-horizontal-ground {
-  background: #111827;
-  border-top-color: #a78bfa;
-  background-image: linear-gradient(rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.96)), repeating-linear-gradient(0deg, transparent 0 22px, rgba(167, 139, 250, 0.08) 23px 24px);
+  background: #020403;
+  border-top-color: #2dd36f;
+  background-image: linear-gradient(rgba(2, 4, 3, 0.96), rgba(2, 4, 3, 0.96)), repeating-linear-gradient(0deg, transparent 0 22px, rgba(96, 165, 250, 0.08) 23px 24px);
 }
 
 .garden-dashboard-container.layout-vertical-wall {
@@ -33,9 +33,9 @@ body.dark .garden-dashboard-container.layout-horizontal-ground {
 }
 
 body.dark .garden-dashboard-container.layout-vertical-wall {
-  background: #111827;
+  background: #020403;
   border-top-color: #60a5fa;
-  background-image: linear-gradient(rgba(17, 24, 39, 0.96), rgba(17, 24, 39, 0.96)), repeating-linear-gradient(90deg, transparent 0 30px, rgba(96, 165, 250, 0.08) 31px 32px);
+  background-image: linear-gradient(rgba(2, 4, 3, 0.96), rgba(2, 4, 3, 0.96)), repeating-linear-gradient(90deg, transparent 0 30px, rgba(96, 165, 250, 0.08) 31px 32px);
 }
 
 .dashboard-header {
@@ -64,7 +64,7 @@ body.dark .secondary-btn,
 body.dark .back-home-btn,
 body.dark .add-plant-btn,
 body.dark .tab-btn {
-  color: #e2e8f0;
+  color: #f5f7f6;
 }
 
 .back-home-btn, .add-plant-btn {
@@ -170,14 +170,14 @@ body.dark .garden-tab,
 body.dark .back-home-btn,
 body.dark .secondary-btn,
 body.dark .bulk-action-btn {
-  background: #111827;
-  border-color: #475569;
-  color: #e2e8f0;
+  background: #0b140f;
+  border-color: #1d3a2d;
+  color: #f5f7f6;
 }
 
 body.dark .plant-search-input::placeholder,
 body.dark .note-input-field::placeholder {
-  color: #94a3b8;
+  color: #d7e8df;
 }
 
 .global-progress-section {

@@ -18,15 +18,18 @@
 }
 
 body.dark {
-  --bg-color: #0f172a;
-  --card-bg: #111827;
-  --surface-alt: #1f2937;
-  --surface-muted: #0b1220;
-  --text-main: #f3f4f6;
-  --text-muted: #cbd5e1;
-  --border-color: #334155;
-  --primary-light: #1f3a2e;
-  --shadow-soft: 0 12px 28px rgba(2, 6, 23, 0.45);
+  --bg-color: #000000;
+  --card-bg: #0a0d0b;
+  --surface-alt: #0d110e;
+  --surface-muted: #050806;
+  --text-main: #f4f7f5;
+  --text-muted: #dfeae1;
+  --border-color: rgba(255, 255, 255, 0.05);
+  --primary-green: #173d2f;
+  --primary-light: #0d1b17;
+  --accent-green: #214a3b;
+  --accent-blue: #6ea8ff;
+  --shadow-soft: 0 12px 28px rgba(0, 0, 0, 0.42);
   background-color: var(--bg-color);
   color: var(--text-main);
   color-scheme: dark;

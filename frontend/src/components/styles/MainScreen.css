@@ -28,7 +28,9 @@
 }
 
 body.dark .main-app-container {
-  background: linear-gradient(180deg, #0d1724 0%, #111d1a 100%);
+  background:
+    radial-gradient(circle at top left, rgba(96, 165, 250, 0.12), transparent 24%),
+    linear-gradient(180deg, #020403 0%, #0b160f 34%, #0f1d17 100%);
   color: var(--text-main);
 }
 
