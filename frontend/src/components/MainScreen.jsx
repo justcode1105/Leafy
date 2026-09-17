@@ -13,24 +13,26 @@ import aiAssistantIcon from '../assets/ai-assistant.png';
 import { calculatePlantGrowth } from '../utils/plantGrowth';
 import InstallAppButton from './InstallAppButton';
 import { t } from '../i18n';
+import { getWateringStatus } from '../utils/plantCare';
 
 const HERO_HERBS = [
-  { name: 'Zumbani (Lippia javanica)', img: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80', use: 'Leaves used for cough and flu relief.' },
-  { name: 'Baobab (Adansonia digitata)', img: 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=600&q=80', use: 'Fruit and leaves are used as an immune tonic.' },
-  { name: 'African Potato (Hypoxis)', img: 'https://images.unsplash.com/photo-1464226184884-fa280b87c399?auto=format&fit=crop&w=600&q=80', use: 'Tubers used for inflammation and recovery.' },
-  { name: 'Aloe Ferox', img: 'https://images.unsplash.com/photo-1509423350716-97f9360b4e09?auto=format&fit=crop&w=600&q=80', use: 'Gel used for skin care and wound support.' },
-  { name: 'Wild Ginger (Siphonochilus)', img: 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=600&q=80', use: 'Roots used for asthma and sinus support.' },
-  { name: 'Marula (Sclerocarya birrea)', img: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=600&q=80', use: 'Fruit and oil used for nourishment and skin care.' },
-  { name: 'Moringa oleifera', img: 'https://images.unsplash.com/photo-1576045057995-568f588f82fb?auto=format&fit=crop&w=600&q=80', use: 'Leaves valued for nutrient-dense greens.' },
-  { name: 'Resurrection Plant', img: 'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=600&q=80', use: 'Known for resilience and interest in plant care.' },
-  { name: 'Pelargonium sidoides', img: 'https://images.unsplash.com/photo-1525310072745-f49212b5ac6d?auto=format&fit=crop&w=600&q=80', use: 'Often used for respiratory support.' },
-  { name: 'Hoodia gordonii', img: 'https://images.unsplash.com/photo-1512428559087-560fa5ceab42?auto=format&fit=crop&w=600&q=80', use: 'A traditional tonic herb with a long local history.' }
+  { name: 'Zumbani', img: 'https://www.bio-innovation.org/storage/2022/05/Zumbani_Species_03.jpg', use: 'Leaves used for cough and flu relief.' },
+  { name: 'Baobab', img: 'https://images.unsplash.com/photo-1558694440-03ade9215d7b?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8YmFvYmFifGVufDB8fDB8fHww', use: 'Fruit and leaves are used as an immune tonic.' },
+  { name: 'African Potato', img: 'https://images.pexels.com/photos/7456548/pexels-photo-7456548.jpeg', use: 'Tubers used for inflammation and recovery.' },
+  { name: 'Aloe Vera', img: 'https://images.unsplash.com/photo-1570295835271-04c05b4ed943?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mnx8YWxvZSUyMHZlcmF8ZW58MHx8MHx8fDA%3D', use: 'Gel used for skin care and wound support.' },
+  { name: 'Ginger', img: 'https://images.unsplash.com/photo-1635008388183-04ea0313c5d1?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NXx8Z2luZ2VyfGVufDB8fDB8fHww', use: 'Roots used for asthma and sinus support.' },
+  { name: 'Marula', img: 'https://images.pexels.com/photos/11477745/pexels-photo-11477745.jpeg', use: 'Fruit and oil used for nourishment and skin care.' },
+  { name: 'Moringa', img: 'https://images.unsplash.com/photo-1771643033515-0028fd03b708?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8bW9yaW5nYXxlbnwwfDB8MHx8fDA%3D', use: 'Leaves valued for nutrient-dense greens.' },
+  { name: 'Resurrection Plant', img: 'https://t3.ftcdn.net/jpg/02/88/56/92/240_F_288569264_y6CkvHgymn2mU8dGVeqNFvRwUMw42tcq.jpg', use: 'Known for resilience and interest in plant care.' },
+  { name: 'Gerunium', img: 'https://images.unsplash.com/photo-1624982758922-685d367b7a57?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8Z2VyYW5pdW18ZW58MHwwfDB8fHww', use: 'Often used for respiratory support.' },
+  { name: 'Cactus', img: 'https://images.unsplash.com/photo-1463936575829-25148e1db1b8?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8Y2FjdHVzfGVufDB8MHwwfHx8MA%3D%3D', use: 'A traditional tonic herb with a long local history.' }
 ];
 
 export default function MainScreen({ userName, userAvatar, setUserName, setUserAvatar, setHerbImage, setCurrentScreen, gardenState, language = 'en' }) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [history, setHistory] = useState([]);
   const [game, setGame] = useState([]);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
 
   // Garden Calculations
   const allGardenPlants = Array.isArray(gardenState?.gardens)
@@ -40,6 +42,7 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
       : [];
 
   const activePlants = allGardenPlants.length;
+  const plantsDueForWatering = allGardenPlants.filter((plant) => getWateringStatus(plant, currentTime).due);
   const gardenGrowth = activePlants > 0
     ? allGardenPlants.reduce((sum, plant) => sum + calculatePlantGrowth(plant).progress, 0) / activePlants
     : 0;
@@ -52,6 +55,38 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
     const saved = JSON.parse(localStorage.getItem('leafy_history') || '[]');
     setHistory(saved.slice(0, 4));
   }, []);
+
+  useEffect(() => {
+    const refreshTimer = setInterval(() => setCurrentTime(Date.now()), 60 * 1000);
+    return () => clearInterval(refreshTimer);
+  }, []);
+
+  useEffect(() => {
+    if (!plantsDueForWatering.length || typeof window === 'undefined' || !('Notification' in window)) return;
+
+    const duePlantNames = plantsDueForWatering
+      .map((plant) => plant.name || 'Unnamed plant')
+      .sort()
+      .join('|');
+    const notificationKey = `${new Date(currentTime).toISOString().slice(0, 10)}:${duePlantNames}`;
+    if (localStorage.getItem('leafy_last_watering_notification') === notificationKey) return;
+
+    const showNotification = () => {
+      new Notification(t('watering_notification_title', language), {
+        body: `${duePlantNames.replaceAll('|', ', ')} ${t('watering_notification_body', language)}`,
+        tag: 'leafy-watering-due'
+      });
+      localStorage.setItem('leafy_last_watering_notification', notificationKey);
+    };
+
+    if (Notification.permission === 'granted') {
+      showNotification();
+    } else if (Notification.permission === 'default') {
+      Notification.requestPermission().then((permission) => {
+        if (permission === 'granted') showNotification();
+      }).catch(() => {});
+    }
+  }, [plantsDueForWatering, currentTime, language]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -118,6 +153,34 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
           </div>
         </div>
       </section>
+
+      {plantsDueForWatering.length > 0 && (
+        <section className="watering-alert" role="alert" aria-live="polite">
+          <div>
+            <strong>{t('watering_due_title', language)}</strong>
+            <span>
+              {plantsDueForWatering.length} {t('watering_due_description', language)}
+            </span>
+          </div>
+          <button type="button" onClick={() => setCurrentScreen('garden_dashboard')}>
+            {t('open_garden', language)}
+          </button>
+        </section>
+      )}
+
+      {plantsDueForWatering.length > 0 && (
+        <section className="watering-alert" role="alert" aria-live="polite">
+          <div>
+            <strong>{t('watering_due_title', language)}</strong>
+            <span>
+              {plantsDueForWatering.length} {t('watering_due_description', language)}
+            </span>
+          </div>
+          <button type="button" onClick={() => setCurrentScreen('garden_dashboard')}>
+            {t('open_garden', language)}
+          </button>
+        </section>
+      )}
 
       <main className="dashboard-main">
         <div className="dashboard-card">
