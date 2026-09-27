@@ -47,3 +47,9 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* GPU-accelerated, origin at each circle's own center */
+.splash-container svg circle {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}

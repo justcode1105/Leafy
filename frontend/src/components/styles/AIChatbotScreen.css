@@ -33,23 +33,17 @@
 .ai-chatbot-title-wrap {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
 }
 
-.ai-chatbot-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #2c5e3b, #4c8a60);
-  color: white;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
-}
-
-.ai-chatbot-header h1 {
-  margin: 0;
-  font-size: clamp(1.2rem, 2vw, 1.6rem);
+.ai-chatbot-brand-icon {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  display: block;
+  border-radius: 14px;
+  box-shadow: 0 8px 16px rgba(34, 51, 40, 0.12);
 }
 
 .back-button {
@@ -106,6 +100,14 @@
   white-space: pre-wrap;
   word-break: break-word;
   box-shadow: 0 10px 18px rgba(27, 46, 35, 0.05);
+}
+
+.chat-bubble strong {
+  font-weight: 800;
+}
+
+.chat-bubble em {
+  font-style: italic;
 }
 
 .chat-bubble.bot {

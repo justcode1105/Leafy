@@ -1,6 +1,10 @@
 import os
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import JSONResponse
+import secrets
+import hmac
+import asyncio
+from urllib.parse import urlencode
+from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Header
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 import json
@@ -13,7 +17,7 @@ from pydantic import BaseModel
 from pathlib import Path
 
 # Import the logic from your other service files
-from gemini_service import fetch_herb_info, model
+from gemini_service import fetch_herb_info, generate_with_gemini
 from ml_service import predict_herb_from_image
 from herb_database import herb_database
 from price_scraper import scrape_prices
@@ -21,8 +25,259 @@ from price_scraper import scrape_prices
 # Load environment variables from the .env file
 load_dotenv(Path(__file__).with_name('.env'))
 
+GOOGLE_SCOPES = "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/generative-language.retriever"
+
 app = FastAPI(title="Leafy API")
 weather_cache = {}
+ADMIN_CONFIG_PATH = Path(__file__).with_name("admin_config.json")
+admin_config_subscribers = set()
+DEFAULT_ADMIN_CONFIG = {
+    "appName": "Leafy",
+    "appDescription": "Smart plant guidance for everyday growing.",
+    "maintenanceMessage": "Some features may be temporarily unavailable while Leafy is being updated.",
+    "maintenanceUntil": "",
+    "defaultTheme": "light",
+    "defaultLanguage": "en",
+    "maintenanceMode": False,
+    "slides": [],
+    "avatars": [],
+}
+
+
+def normalize_admin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    safe_config = config if isinstance(config, dict) else {}
+    return {
+        "appName": str(safe_config.get("appName") or DEFAULT_ADMIN_CONFIG["appName"]),
+        "appDescription": str(safe_config.get("appDescription") or DEFAULT_ADMIN_CONFIG["appDescription"]),
+        "maintenanceMessage": str(safe_config.get("maintenanceMessage") or DEFAULT_ADMIN_CONFIG["maintenanceMessage"]),
+        "maintenanceUntil": safe_config.get("maintenanceUntil") if isinstance(safe_config.get("maintenanceUntil"), str) else "",
+        "defaultTheme": "dark" if safe_config.get("defaultTheme") == "dark" else "light",
+        "defaultLanguage": safe_config.get("defaultLanguage") if safe_config.get("defaultLanguage") in {"en", "zu", "xh", "sn", "fr", "es"} else "en",
+        "maintenanceMode": bool(safe_config.get("maintenanceMode")),
+        "slides": safe_config.get("slides") if isinstance(safe_config.get("slides"), list) else [],
+        "avatars": safe_config.get("avatars") if isinstance(safe_config.get("avatars"), list) else [],
+    }
+
+
+def read_admin_config() -> Dict[str, Any]:
+    try:
+        if ADMIN_CONFIG_PATH.exists():
+            return normalize_admin_config(json.loads(ADMIN_CONFIG_PATH.read_text(encoding="utf-8")))
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"Could not read global admin config: {error}")
+    return normalize_admin_config(DEFAULT_ADMIN_CONFIG)
+
+
+def write_admin_config(config: Dict[str, Any]) -> Dict[str, Any]:
+    normalized = normalize_admin_config(config)
+    temporary_path = ADMIN_CONFIG_PATH.with_suffix(".tmp")
+    temporary_path.write_text(json.dumps(
+        normalized, indent=2), encoding="utf-8")
+    temporary_path.replace(ADMIN_CONFIG_PATH)
+    return normalized
+
+
+def broadcast_admin_config(config: Dict[str, Any]) -> None:
+    for subscriber in list(admin_config_subscribers):
+        subscriber.put_nowait(config)
+
+
+def get_google_oauth_config() -> Dict[str, str]:
+    load_dotenv(Path(__file__).with_name('.env'))
+    frontend_origin = os.getenv("FRONTEND_URL", "http://localhost:5174")
+    return {
+        "client_id": os.getenv("GOOGLE_CLIENT_ID", ""),
+        "client_secret": os.getenv("GOOGLE_CLIENT_SECRET", ""),
+        "redirect_uri": os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback"),
+        "frontend_origin": frontend_origin,
+    }
+
+
+async def exchange_google_code_for_tokens(code: str, redirect_uri: str) -> Dict[str, Any]:
+    config = get_google_oauth_config()
+    google_client_id = config["client_id"]
+    google_client_secret = config["client_secret"]
+
+    if not google_client_id or not google_client_secret:
+        raise HTTPException(
+            status_code=500,
+            detail="Google OAuth is not configured on the backend. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.",
+        )
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=10.0)) as client:
+        response = await client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": google_client_id,
+                "client_secret": google_client_secret,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=response.status_code, detail=response.text)
+
+    payload = response.json()
+    access_token = payload.get("access_token")
+    refresh_token = payload.get("refresh_token")
+    if not access_token:
+        raise HTTPException(
+            status_code=400, detail="Google token exchange did not return an access token.")
+
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "expires_in": payload.get("expires_in", 3600),
+        "token_type": payload.get("token_type", "Bearer"),
+        "scope": payload.get("scope", GOOGLE_SCOPES),
+    }
+
+
+async def get_google_user_profile(access_token: str) -> Dict[str, Any]:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=8.0)) as client:
+        response = await client.get(
+            "https://www.googleapis.com/oauth2/v3/userinfo",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=response.status_code, detail=response.text)
+
+    payload = response.json()
+    return {
+        "email": payload.get("email"),
+        "name": payload.get("name") or payload.get("given_name") or "Leafy Explorer",
+        "picture": payload.get("picture") or "",
+        "sub": payload.get("sub") or "",
+    }
+
+
+@app.get("/api/auth/google/login")
+async def google_login():
+    config = get_google_oauth_config()
+    if not config["client_id"]:
+        raise HTTPException(
+            status_code=500,
+            detail="GOOGLE_CLIENT_ID is not configured. Add it to your backend .env file.",
+        )
+
+    state = secrets.token_urlsafe(32)
+    params = urlencode({
+        "client_id": config["client_id"],
+        "redirect_uri": config["redirect_uri"],
+        "response_type": "code",
+        "scope": GOOGLE_SCOPES,
+        "access_type": "offline",
+        "prompt": "consent",
+        "state": state,
+    })
+    return {"authUrl": f"https://accounts.google.com/o/oauth2/v2/auth?{params}"}
+
+
+@app.get("/api/auth/google/callback")
+async def google_callback(request: Request, code: Optional[str] = None, error: Optional[str] = None):
+    if error:
+        raise HTTPException(
+            status_code=400, detail=f"Google login failed: {error}")
+    if not code:
+        raise HTTPException(
+            status_code=400, detail="Missing Google authorization code.")
+
+    config = get_google_oauth_config()
+    tokens = await exchange_google_code_for_tokens(code, config["redirect_uri"])
+    profile = await get_google_user_profile(tokens["access_token"])
+
+    frontend_origin = get_google_oauth_config()["frontend_origin"]
+    html = f"""
+    <!doctype html>
+    <html>
+      <body>
+        <script>
+          const payload = {json.dumps({
+        "user": profile,
+        "accessToken": tokens["access_token"],
+        "refreshToken": tokens.get("refresh_token"),
+        "expiresIn": tokens.get("expires_in", 3600),
+        "tokenType": tokens.get("token_type", "Bearer")
+    })};
+          const targetOrigin = {json.dumps(frontend_origin)};
+          if (window.opener) {{
+            window.opener.postMessage({{ type: 'google-auth-success', payload }}, targetOrigin);
+          }}
+          window.close();
+        </script>
+      </body>
+    </html>
+    """
+    return HTMLResponse(content=html)
+
+
+@app.post("/api/auth/google/exchange")
+async def google_exchange(payload: dict):
+    code = (payload or {}).get("code")
+    config = get_google_oauth_config()
+    redirect_uri = (payload or {}).get("redirectUri") or config["redirect_uri"]
+    if not code:
+        raise HTTPException(
+            status_code=400, detail="Authorization code is required.")
+
+    tokens = await exchange_google_code_for_tokens(code, redirect_uri)
+    profile = await get_google_user_profile(tokens["access_token"])
+    return {
+        "user": profile,
+        "accessToken": tokens["access_token"],
+        "refreshToken": tokens.get("refresh_token"),
+        "expiresIn": tokens.get("expires_in", 3600),
+        "tokenType": tokens.get("token_type", "Bearer"),
+    }
+
+
+@app.post("/api/auth/google/refresh")
+async def google_refresh(payload: dict):
+    refresh_token = (payload or {}).get("refreshToken")
+    if not refresh_token:
+        raise HTTPException(
+            status_code=400, detail="Refresh token is required.")
+
+    config = get_google_oauth_config()
+    if not config["client_id"] or not config["client_secret"]:
+        raise HTTPException(
+            status_code=500, detail="Google OAuth is not configured on the backend.")
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=10.0)) as client:
+        response = await client.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "client_id": config["client_id"],
+                "client_secret": config["client_secret"],
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+
+    if response.status_code >= 400:
+        raise HTTPException(
+            status_code=response.status_code, detail=response.text)
+
+    data = response.json()
+    access_token = data.get("access_token")
+    if not access_token:
+        raise HTTPException(
+            status_code=400, detail="Google refresh did not return a new access token.")
+
+    return {
+        "accessToken": access_token,
+        "refreshToken": data.get("refresh_token") or refresh_token,
+        "expiresIn": data.get("expires_in", 3600),
+        "tokenType": data.get("token_type", "Bearer"),
+    }
+
 
 # ==================== DATA MODELS ====================
 
@@ -65,23 +320,76 @@ USER_PROFILE = {}
 
 # ==================== CORS CONFIGURATION ====================
 
-# Security: Restrict CORS to your React frontend URL
+# Security: allow only the frontend origins used in local/dev and browser testing.
+frontend_origins = {
+    os.getenv("FRONTEND_URL", "http://localhost:5174").rstrip("/"),
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5174",
+    "http://localhost:4173",
+}
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list({
-        os.getenv("FRONTEND_URL", "http://localhost:3000"),
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://localhost:5174",
-        "http://localhost:4173",
-        "http://192.168.1.*",
-        "http://192.168.0.*",
-        "*"  # For testing only - remove in production
-    }),
+    allow_origins=list(frontend_origins),
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1):(3000|4173|5173|5174)",
     allow_credentials=True,
-    allow_methods=["*"],  # Allow all methods for garden operations
+    allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
+
+
+@app.get("/api/admin/config")
+async def get_global_admin_config():
+    return read_admin_config()
+
+
+@app.get("/api/admin/config/stream")
+async def stream_global_admin_config():
+    subscriber = asyncio.Queue()
+    admin_config_subscribers.add(subscriber)
+
+    async def event_generator():
+        try:
+            yield f"data: {json.dumps(read_admin_config())}\n\n"
+            while True:
+                config = await subscriber.get()
+                yield f"data: {json.dumps(config)}\n\n"
+        except asyncio.CancelledError:
+            raise
+        finally:
+            admin_config_subscribers.discard(subscriber)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.put("/api/admin/config")
+async def update_global_admin_config(payload: Dict[str, Any], x_admin_password: Optional[str] = Header(default=None)):
+    expected_password = os.getenv("ADMIN_PASSWORD", "leafy-admin")
+    if not x_admin_password or not hmac.compare_digest(x_admin_password, expected_password):
+        raise HTTPException(
+            status_code=401, detail="Invalid admin credentials.")
+
+    try:
+        updated_config = write_admin_config(payload)
+        broadcast_admin_config(updated_config)
+        return updated_config
+    except OSError as error:
+        print(f"Could not write global admin config: {error}")
+        raise HTTPException(
+            status_code=500, detail="Could not save global admin configuration.") from error
 
 # ==================== WEATHER ENDPOINT ====================
 
@@ -111,8 +419,8 @@ async def get_weather(latitude: float = -17.8252, longitude: float = 31.0335):
 
 
 @app.post("/api/chat")
-async def chat_with_ai(payload: ChatRequest):
-    """Generate a practical gardening and herb-care answer using the existing Gemini API."""
+async def chat_with_ai(payload: ChatRequest, request: Request):
+    """Generate a practical gardening and herb-care answer using the authenticated user's Google token when available."""
     user_message = (payload.message or "").strip()
     if not user_message:
         raise HTTPException(status_code=400, detail="Message is required.")
@@ -126,6 +434,12 @@ async def chat_with_ai(payload: ChatRequest):
         language_name = "English"
 
     user_name = payload.userName or "friend"
+    auth_header = request.headers.get(
+        "authorization") or request.headers.get("Authorization") or ""
+    access_token = None
+    if auth_header.lower().startswith("bearer "):
+        access_token = auth_header.split(" ", 1)[1].strip()
+
     prompt = (
         "You are Leafy AI, a helpful gardening and medicinal herb assistant for Southern Africa, especially for Zimbabwe. "
         f"Respond to the user in {language_name}. "
@@ -140,9 +454,7 @@ async def chat_with_ai(payload: ChatRequest):
     )
 
     try:
-        response = await model.generate_content_async(prompt)
-        reply = (response.text or "").strip(
-        ) or "I’m here to help with your herb and garden question."
+        reply = await generate_with_gemini(prompt, access_token=access_token)
         return {"success": True, "reply": reply}
     except Exception as exc:
         error_text = str(exc)
@@ -295,8 +607,7 @@ async def get_growing_conditions(herb_id: int):
 
 
 @app.get("/api/trivia")
-async def get_trivia_question():
-    # Random thematic angles to guarantee variety without hardcoding plant names
+async def get_trivia_question(request: Request):
     categories = [
         "an indigenous Zimbabwean medicinal tree used for bark remedies",
         "a common wild herb brewed for herbal teas in Southern Africa",
@@ -307,6 +618,11 @@ async def get_trivia_question():
 
     random_category = random.choice(categories)
     seed_val = random.randint(1, 1000000)
+    auth_header = request.headers.get(
+        "authorization") or request.headers.get("Authorization") or ""
+    access_token = None
+    if auth_header.lower().startswith("bearer "):
+        access_token = auth_header.split(" ", 1)[1].strip()
 
     prompt = (
         f"Task ID {seed_val}: Choose a random and unique Southern African or Zimbabwean plant belonging to this category: '{random_category}'. "
@@ -316,37 +632,51 @@ async def get_trivia_question():
     )
 
     try:
-        response = await model.generate_content_async(prompt)
-        raw_text = response.text.strip()
+        raw_text = await generate_with_gemini(prompt, access_token=access_token)
+        cleaned_text = raw_text.strip()
 
-        cleaned_text = raw_text
         if "```json" in cleaned_text:
             cleaned_text = cleaned_text.split(
                 "```json")[1].split("```")[0].strip()
         elif "```" in cleaned_text:
             cleaned_text = cleaned_text.split("```")[1].split("```")[0].strip()
 
+        if not cleaned_text:
+            raise ValueError("Empty AI response")
+
         trivia_data = json.loads(cleaned_text)
+        if not isinstance(trivia_data, dict):
+            raise ValueError("AI response was not a JSON object")
         return {"success": True, "data": trivia_data}
 
     except Exception as e:
-        print(f"Trivia error: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"Trivia fallback: {str(e)}")
+        fallback_question = {
+            "question": "Which of these is a widely used medicinal herb in Southern Africa?",
+            "options": ["Aloe vera", "Blue gum", "Cactus", "Pine tree"],
+            "answer": "Aloe vera",
+        }
+        return {"success": True, "data": fallback_question}
 
 # ==================== IDENTIFICATION ENDPOINT ====================
 
 
 @app.post("/api/identify")
-async def identify_herb(file: UploadFile = File(...), language: str = "en"):
+async def identify_herb(request: Request, file: UploadFile = File(...), language: str = "en"):
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(
             status_code=400, detail="Invalid file type. Must be an image.")
 
     target_language = str(language or "en").lower()
+    auth_header = request.headers.get(
+        "authorization") or request.headers.get("Authorization") or ""
+    access_token = None
+    if auth_header.lower().startswith("bearer "):
+        access_token = auth_header.split(" ", 1)[1].strip()
 
     try:
         image_data = await file.read()
-        prediction = await predict_herb_from_image(image_data, file.filename)
+        prediction = await predict_herb_from_image(image_data, file.filename, access_token=access_token)
         if isinstance(prediction, dict):
             herb_name = prediction["name"]
             confidence = prediction.get("confidence")
@@ -355,7 +685,7 @@ async def identify_herb(file: UploadFile = File(...), language: str = "en"):
             confidence = None
 
         try:
-            benefits_info = await fetch_herb_info(herb_name, target_language)
+            benefits_info = await fetch_herb_info(herb_name, target_language, access_token=access_token)
         except Exception as ai_error:
             if "429" in str(ai_error) or "ResourceExhausted" in str(ai_error):
                 if target_language == "nd":

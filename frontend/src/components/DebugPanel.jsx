@@ -38,9 +38,11 @@ const DebugPanel = () => {
       
       const formData = new FormData();
       formData.append('file', file);
+      const accessToken = localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
       
       const response = await fetch('http://localhost:8000/api/identify', {
         method: 'POST',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         body: formData,
       });
       

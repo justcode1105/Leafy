@@ -22,6 +22,10 @@ import HerbPricesScreen from './components/HerbPricesScreen';
 import GardenInsightsScreen from './components/GardenInsightsScreen';
 import AIChatbotScreen from './components/AIChatbotScreen';
 import OfflineFallbackScreen from './components/OfflineFallbackScreen';
+import AdminPanelScreen from './components/AdminPanelScreen';
+import AdminAccessScreen from './components/AdminAccessScreen';
+import { getAdminConfig, saveAdminConfig } from './services/adminConfig';
+import { fetchGlobalAdminConfig, subscribeToGlobalAdminConfig } from './services/globalAdminConfig';
 
 import { useHerbData } from './hooks/useHerbData';
 import { useGardenSync } from './hooks/useGardenSync';
@@ -30,6 +34,7 @@ import { getOfflineHerbList, searchOfflineHerbs } from './services/offlineData';
 import { enqueueSyncItem, readSyncQueue } from './services/offlineSyncQueue';
 import { loadGardenState, saveGardenState, loadGardenHistory, saveGardenHistory } from './services/gardenStorage';
 import { createDefaultGardenState, createDefaultGarden, getGardenName } from './utils/gardenDefaults';
+import { readGoogleAuthState, readExplorationTrial, hasActiveExplorationTrial, refreshGoogleAccessToken } from './services/googleAuthService';
 
 const getAppLanguage = () => {
   try {
@@ -41,6 +46,32 @@ const getAppLanguage = () => {
 
 const Garden3DPage = lazy(() => import('./components/Garden/Garden3DPage'));
 
+const applyGlobalTheme = (theme) => {
+  const safeTheme = theme === 'dark' ? 'dark' : 'light';
+  document.body.className = safeTheme;
+  localStorage.setItem('leafy_theme', safeTheme);
+};
+
+const isMobileAdminBlocked = () => {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(max-width: 768px)').matches || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+};
+
+function MaintenanceNotice({ enabled, message, maintenanceUntil }) {
+  if (!enabled) return null;
+
+  const scheduledReturn = maintenanceUntil ? new Date(maintenanceUntil) : null;
+  const returnMessage = scheduledReturn && !Number.isNaN(scheduledReturn.getTime())
+    ? ` Expected back by ${scheduledReturn.toLocaleString()}.`
+    : '';
+
+  return (
+    <div className="maintenance-notice" role="status" aria-live="polite">
+      <span><strong>Maintenance mode is active.</strong> {message}{returnMessage}</span>
+    </div>
+  );
+}
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState('splash');
   const [gardenSetupMode, setGardenSetupMode] = useState('garden');
@@ -51,6 +82,9 @@ export default function App() {
   const [resultData, setResultData] = useState(null);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [offlineNotice, setOfflineNotice] = useState('');
+  const [maintenanceMode, setMaintenanceMode] = useState(() => getAdminConfig().maintenanceMode);
+  const [maintenanceMessage, setMaintenanceMessage] = useState(() => getAdminConfig().maintenanceMessage);
+  const [maintenanceUntil, setMaintenanceUntil] = useState(() => getAdminConfig().maintenanceUntil);
   
   // DiseaseScreen specific
 const [selectedFile, setSelectedFile] = useState(null);
@@ -103,6 +137,12 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   
   const [activePlantIndex, setActivePlantIndex] = useState(null);
   const [gardenState, setGardenState] = useState(() => normalizeGardenState(null));
+
+  useEffect(() => {
+    if (['admin_gate', 'admin_panel'].includes(currentScreen) && isMobileAdminBlocked()) {
+      setCurrentScreen('settings');
+    }
+  }, [currentScreen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -168,6 +208,71 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   }, []);
 
   useEffect(() => {
+    const { expiresAt } = readExplorationTrial();
+    if (!expiresAt) return undefined;
+
+    const expireTrial = () => {
+      if (!readGoogleAuthState().accessToken && !hasActiveExplorationTrial()) {
+        setUserName('');
+        setCurrentScreen('onboarding');
+      }
+    };
+
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) {
+      expireTrial();
+      return undefined;
+    }
+
+    const timer = setTimeout(expireTrial, remaining);
+    return () => clearTimeout(timer);
+  }, [currentScreen]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchGlobalAdminConfig()
+      .then((globalConfig) => {
+        if (cancelled) return;
+        saveAdminConfig(globalConfig);
+        setMaintenanceMode(Boolean(globalConfig.maintenanceMode));
+        setMaintenanceMessage(globalConfig.maintenanceMessage);
+        setMaintenanceUntil(globalConfig.maintenanceUntil);
+        applyGlobalTheme(globalConfig.defaultTheme);
+        if (globalConfig.defaultLanguage) {
+          localStorage.setItem('leafy_language', globalConfig.defaultLanguage);
+          setLanguage(globalConfig.defaultLanguage);
+        }
+        window.dispatchEvent(new Event('leafy-admin-config-updated'));
+      })
+      .catch(() => {
+        setMaintenanceMode(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const applyGlobalConfig = (globalConfig) => {
+      saveAdminConfig(globalConfig);
+      setMaintenanceMode(Boolean(globalConfig.maintenanceMode));
+      setMaintenanceMessage(globalConfig.maintenanceMessage);
+      setMaintenanceUntil(globalConfig.maintenanceUntil);
+      applyGlobalTheme(globalConfig.defaultTheme);
+      if (globalConfig.defaultLanguage) setLanguage(globalConfig.defaultLanguage);
+      window.dispatchEvent(new Event('leafy-admin-config-updated'));
+    };
+
+    const unsubscribe = subscribeToGlobalAdminConfig(applyGlobalConfig);
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem('leafy_language', language);
     } catch (error) {
@@ -175,14 +280,38 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
     }
   }, [language]);
 
-  // Load user from localStorage
+  // Load persisted user session so the PWA does not force sign-in on every launch.
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       try {
-        const cachedName = localStorage.getItem('leafy_username');
-        const cachedAvatar = localStorage.getItem('leafy_avatar') || 'felix';
-        if (cachedName) {
-          setUserName(cachedName);
+        const { accessToken, refreshToken, username, avatar, user, expiresAt } = readGoogleAuthState();
+        const cachedName = localStorage.getItem('leafy_username') || username;
+        const cachedAvatar = localStorage.getItem('leafy_avatar') || avatar || 'felix';
+
+        if (refreshToken) {
+          try {
+            const renewedToken = await refreshGoogleAccessToken();
+            if (renewedToken) {
+              const refreshedUser = readGoogleAuthState();
+              setUserName(refreshedUser.username || cachedName || user?.name || 'Leafy Explorer');
+              setUserAvatar(refreshedUser.avatar || cachedAvatar || 'felix');
+              setCurrentScreen('main');
+              return;
+            }
+          } catch (error) {
+            console.warn('Could not refresh stored Google session:', error);
+          }
+        }
+
+        if (accessToken && expiresAt > Date.now()) {
+          setUserName(cachedName || user?.name || 'Leafy Explorer');
+          setUserAvatar(cachedAvatar);
+          setCurrentScreen('main');
+          return;
+        }
+
+        if (hasActiveExplorationTrial()) {
+          setUserName(cachedName || user?.name || 'Leafy Explorer');
           setUserAvatar(cachedAvatar);
           setCurrentScreen('main');
         } else {
@@ -190,7 +319,7 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
           setCurrentScreen('onboarding');
         }
       } catch (err) {
-        console.warn("LocalStorage access blocked:", err);
+        console.warn('LocalStorage access blocked:', err);
         setCurrentScreen('onboarding');
       }
     }, 6000);
@@ -344,8 +473,9 @@ const handleSelectHistory = (item) => {
     }
   };
 
-  // Safe Screen Rendering
-  try {
+  const renderScreen = () => {
+    // Safe Screen Rendering
+    try {
     if (!navigator.onLine && currentScreen === 'loading') {
       return <OfflineFallbackScreen onRetry={() => setCurrentScreen('main')} />;
     }
@@ -439,6 +569,12 @@ const handleSelectHistory = (item) => {
         language={language}
         setLanguage={setLanguage}
       />;
+    }
+    if (currentScreen === 'admin_gate') {
+      return <AdminAccessScreen setCurrentScreen={setCurrentScreen} language={language} />;
+    }
+    if (currentScreen === 'admin_panel') {
+      return <AdminPanelScreen setCurrentScreen={setCurrentScreen} language={language} />;
     }
     if (currentScreen === 'loading') {
       return <LoadingScreen 
@@ -560,6 +696,14 @@ if (currentScreen === 'results_panel') {
     );
   }
 
-  return null;
+    return null;
+    };
+
+  return (
+    <>
+      <MaintenanceNotice enabled={maintenanceMode} message={maintenanceMessage} maintenanceUntil={maintenanceUntil} />
+      {renderScreen()}
+    </>
+  );
 }
  

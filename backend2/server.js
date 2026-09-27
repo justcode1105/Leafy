@@ -4,7 +4,7 @@ const express = require('express');
 const multer = require('multer');
 const { requireUser } = require('./src/authMiddleware');
 const { getAnalysisHistory, saveAnalysisHistory } = require('./src/historyService');
-const { buildGeminiPrompt } = require('./src/detection');
+const { buildGeminiPrompt, buildOfflineExplanation, getPrimaryDetection } = require('./src/detection');
 const { callGemini, callRoboflowWorkflow } = require('./src/providers');
 
 const app = express();
@@ -17,19 +17,43 @@ const upload = multer({
 app.use(cors());
 app.use(express.json());
 
+function getBearerToken(request) {
+	const header = request.headers.authorization || '';
+	if (!header.startsWith('Bearer ')) return '';
+	return header.slice('Bearer '.length).trim();
+}
+
 app.post('/api/identify', upload.single('file'), async (request, response) => {
 	if (!request.file) {
 		return response.status(400).json({ error: 'Please upload an image file' });
 	}
 
 	try {
+		const token = getBearerToken(request);
 		const detection = await callRoboflowWorkflow(request.file);
-		const explanation = await callGemini(buildGeminiPrompt(detection));
+		const primaryDetection = getPrimaryDetection(detection);
+		const generatedExplanation = await callGemini(buildGeminiPrompt(detection), token);
+		const explanation = /AI guidance|Gemini credentials|Google AI session/i.test(generatedExplanation)
+			? buildOfflineExplanation(primaryDetection)
+			: generatedExplanation;
 
-		return response.json({ detection, explanation });
+		return response.json({
+			detection,
+			explanation,
+			data: {
+				herb: primaryDetection?.label || 'Unknown plant',
+				info: explanation || 'No additional details are available for this identification.',
+				confidence: primaryDetection?.confidence ?? null,
+			},
+			success: true,
+		});
 	} catch (error) {
-		console.error(error);
-		return response.status(502).json({ error: error.message || 'Analysis failed' });
+		console.error('Identify API error:', error);
+		return response.status(200).json({
+			success: false,
+			detail: error.message || 'Analysis failed',
+			offlineFallback: true,
+		});
 	}
 });
 
@@ -46,13 +70,18 @@ app.post('/api/analyze', requireUser, upload.single('image'), async (request, re
 	if (!request.file) return response.status(400).json({ error: 'Please upload an image file' });
 
 	try {
+		const token = getBearerToken(request);
 		const detection = await callRoboflowWorkflow(request.file);
-		const explanation = await callGemini(buildGeminiPrompt(detection));
+		const explanation = await callGemini(buildGeminiPrompt(detection), token);
 		await saveAnalysisHistory(request.user, request.file, detection, explanation);
-		return response.json({ detection, explanation });
+		return response.json({ detection, explanation, success: true });
 	} catch (error) {
-		console.error(error);
-		return response.status(502).json({ error: error.message || 'Analysis failed' });
+		console.error('Analyze API error:', error);
+		return response.status(200).json({
+			success: false,
+			detail: error.message || 'Analysis failed',
+			offlineFallback: true,
+		});
 	}
 });
 

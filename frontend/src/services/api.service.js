@@ -44,7 +44,7 @@ const handleResponse = async (response) => {
   return response.text();
 };
 
-const getAuthToken = () => localStorage.getItem('leafy_auth_token');
+const getAuthToken = () => localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
 
 // ---- Create two API clients ----
 function createApiClient(baseURL) {
@@ -147,18 +147,20 @@ export const HerbAPI = {
     const formData = new FormData();
     formData.append('file', imageFile);
     formData.append('language', language || 'en');
+    const accessToken = localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
     console.log('Sending image to Node API:', imageFile.name, imageFile.size, 'bytes', 'language:', language || 'en');
     try {
       const response = await fetch(`${NODE_API_URL}/api/identify`, {
         method: 'POST',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         body: formData,
       });
-      if (!response.ok) {
-        const errorText = await response.text();
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data?.success === false) {
+        const errorText = data?.detail || data?.error || `HTTP ${response.status}`;
         console.error('Identification failed:', response.status, errorText);
-        throw new Error(`HTTP ${response.status}: ${errorText}`);
+        throw new Error(errorText);
       }
-      const data = await response.json();
       console.log('Identification response:', data);
       return data;
     } catch (error) {

@@ -1,129 +1,176 @@
 import React, { Component } from 'react';
 import '../styles/SplashLoading.css';
-import logo from '../../assets/logo.png';
 
-class Crest extends Component {
-  constructor(props) {
-    super(props);
-    this.circleRefs = [];
-  }
+/* ------------------------------------------------------------------ */
+/*  Load GSAP once (TweenMax + Sine ease)                              */
+/* ------------------------------------------------------------------ */
+const GSAP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/gsap/2.1.3/TweenMax.min.js';
 
-  componentDidMount() {
-    const { count, center, circleSize, offset, radius, delay } = this.props;
-    const offsetToC = offsetTo(center);
-    const theta = 2 * Math.PI / count;
-    const delta = offset ? theta / 2 : 0;
+function loadGsap() {
+  if (window.TweenMax && window.Sine) return Promise.resolve();
+  if (loadGsap._promise) return loadGsap._promise;
 
-    Array(count).fill().forEach((_, idx) => {
-      const start = getLocation(theta, delta, idx, radius, offsetToC);
-      const end = getLocation(theta, delta, idx, radius * 0.5, offsetToC);
-      const el = this.circleRefs[idx];
+  loadGsap._promise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = GSAP_URL;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+  return loadGsap._promise;
+}
 
-      if (el && window.TweenMax) {
-        window.TweenMax.fromTo(el, 1, {
-          attr: { r: circleSize, cx: start.x, cy: start.y },
-        }, {
-          attr: { r: circleSize / 8, cx: end.x, cy: end.y },
-          ease: window.Sine.easeInOut,
-          delay,
-          yoyo: true,
-          repeat: -1,
-        });
-      }
-    });
-  }
+/* ------------------------------------------------------------------ */
+/*  Helpers                                                            */
+/* ------------------------------------------------------------------ */
+function offsetTo(center) {
+  return ({ x, y }) => ({ x: center.x + x, y: center.y - y });
+}
 
-  render() {
-    const { count, circleSize, radius, center, offset, fill } = this.props;
-    const theta = 2 * Math.PI / count;
-    const delta = offset ? theta / 2 : 0;
-    const nodes = Array(count).fill();
-    const offsetToC = offsetTo(center);
-
-    return (
-      <g>
-        {nodes.map((_, idx) => {
-          const l = getLocation(theta, delta, idx, radius, offsetToC);
-          return (
-            <circle 
-              key={idx}
-              ref={el => { this.circleRefs[idx] = el; }}
-              cx={l.x} 
-              cy={l.y}
-              r={circleSize}
-              fill={fill}
-              strokeWidth={circleSize * 0.2} 
-            />
-          );
-        })}
-      </g>
-    );
-  }
+function polarToCartesian(theta, r, offsetToC) {
+  return offsetToC({ x: r * Math.cos(theta), y: r * Math.sin(theta) });
 }
 
 function getLocation(theta, delta, idx, r, offsetToC) {
   return polarToCartesian(delta + theta * idx, r, offsetToC);
 }
 
-function polarToCartesian(theta, r, offsetToC) {
-  const x = r * Math.cos(theta);
-  const y = r * Math.sin(theta);
-  return offsetToC({ x, y });
-}
-
-function offsetTo(center) {
-  return function offsetToC({ x, y }) {
-    return {
-      x: center.x + x,
-      y: center.y - y,
-    };
-  };
-}
-
-/**
- * Nucleus Component
- */
-class Nucleus extends Component {
+/* ------------------------------------------------------------------ */
+/*  Crest – ring of pulsing dots                                       */
+/* ------------------------------------------------------------------ */
+class Crest extends Component {
   constructor(props) {
     super(props);
-    this.circleRef = null;
+    this.circleRefs = [];
+    this.tweens = [];
+    this._mounted = false;
   }
 
   componentDidMount() {
-    const { r } = this.props;
+    this._mounted = true;
+    loadGsap().then(() => {
+      if (!this._mounted) return;                 // unmounted while loading
+      this.startTweens();
+    }).catch(err => {
+      // GSAP failed to load – leave circles static rather than crash
+      console.warn('[SplashLoading] GSAP failed to load:', err);
+    });
+  }
 
-    if (this.circleRef && window.TweenMax) {
-      window.TweenMax.fromTo(this.circleRef, 1, {
-        attr: { r: r },
-      }, {
-        attr: { r: r / 8 },
-        ease: window.Sine.easeInOut,
-        yoyo: true,
-        repeat: -1,
-      });
+  componentWillUnmount() {
+    this._mounted = false;
+    this.tweens.forEach(t => t && t.kill());
+    this.tweens = [];
+    this.circleRefs = [];
+  }
+
+  startTweens() {
+    const { count, center, circleSize, offset, radius, delay } = this.props;
+    const offsetToC = offsetTo(center);
+    const theta = 2 * Math.PI / count;
+    const delta = offset ? theta / 2 : 0;
+
+    for (let idx = 0; idx < count; idx++) {
+      const el = this.circleRefs[idx];
+      if (!el) continue;
+
+      const start = getLocation(theta, delta, idx, radius, offsetToC);
+      const end   = getLocation(theta, delta, idx, radius * 0.5, offsetToC);
+
+      const tween = window.TweenMax.fromTo(
+        el,
+        1,
+        { attr: { r: circleSize, cx: start.x, cy: start.y } },
+        {
+          attr: { r: circleSize / 8, cx: end.x, cy: end.y },
+          ease: window.Sine.easeInOut,
+          delay,
+          yoyo: true,
+          repeat: -1,
+        }
+      );
+
+      this.tweens.push(tween);
     }
   }
 
   render() {
-    const { x, y, r, fill } = this.props;
+    const { count, circleSize, radius, center, offset, fill } = this.props;
+    const theta = 2 * Math.PI / count;
+    const delta = offset ? theta / 2 : 0;
+    const offsetToC = offsetTo(center);
 
+    const nodes = [];
+    for (let idx = 0; idx < count; idx++) {
+      const l = getLocation(theta, delta, idx, radius, offsetToC);
+      nodes.push(
+        <circle
+          key={idx}
+          ref={el => { this.circleRefs[idx] = el; }}
+          cx={l.x}
+          cy={l.y}
+          r={circleSize}
+          fill={fill}
+        />
+      );
+    }
+
+    return <g>{nodes}</g>;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Nucleus – the centre dot                                           */
+/* ------------------------------------------------------------------ */
+class Nucleus extends Component {
+  constructor(props) {
+    super(props);
+    this.circleRef = null;
+    this.tween = null;
+    this._mounted = false;
+  }
+
+  componentDidMount() {
+    this._mounted = true;
+    loadGsap().then(() => {
+      if (!this._mounted || !this.circleRef) return;
+      const { r } = this.props;
+      this.tween = window.TweenMax.fromTo(
+        this.circleRef,
+        1,
+        { attr: { r } },
+        {
+          attr: { r: r / 8 },
+          ease: window.Sine.easeInOut,
+          yoyo: true,
+          repeat: -1,
+        }
+      );
+    }).catch(() => {});
+  }
+
+  componentWillUnmount() {
+    this._mounted = false;
+    if (this.tween) { this.tween.kill(); this.tween = null; }
+    this.circleRef = null;
+  }
+
+  render() {
+    const { x, y, r, fill } = this.props;
     return (
-      <circle 
+      <circle
         ref={el => { this.circleRef = el; }}
-        cx={x} 
-        cy={y}
-        r={r}
-        fill={fill} 
+        cx={x} cy={y} r={r} fill={fill}
       />
     );
   }
 }
 
-/**
- * Canvas Component
- */
+/* ------------------------------------------------------------------ */
+/*  Canvas – SVG wrapper                                               */
+/* ------------------------------------------------------------------ */
 function Canvas({ w, h, children, bgColor = 'transparent' }) {
-  const viewBox = [0, 0, w, h].join(' ');
   const styles = {
     display: 'block',
     backgroundColor: bgColor,
@@ -134,29 +181,32 @@ function Canvas({ w, h, children, bgColor = 'transparent' }) {
   };
 
   return (
-    <svg version="1.1"
+    <svg
+      version="1.1"
       xmlns="http://www.w3.org/2000/svg"
-      viewBox={viewBox}
-      style={styles}>
+      viewBox={`0 0 ${w} ${h}`}
+      style={styles}
+    >
       {children}
     </svg>
   );
 }
 
-/**
- * Main Splash Export
- */
-const s = 200;
-const center = { x: s / 2, y: s / 2 };
-const circleColor = '#ffffff';
-const circleSize = 3;
-const amp = 12;
-const crests = [
-  { count: 8, offset: false },
+/* ------------------------------------------------------------------ */
+/*  Splash                                                             */
+/* ------------------------------------------------------------------ */
+const S = 200;
+const CENTER = { x: S / 2, y: S / 2 };
+const CIRCLE_COLOR = '#ffffff';
+const CIRCLE_SIZE = 3;
+const AMP = 12;
+
+const CRESTS = [
+  { count: 8,  offset: false },
   { count: 16, offset: false },
-  { count: 16, offset: true },
+  { count: 16, offset: true  },
   { count: 16, offset: false },
-  { count: 16, offset: true },
+  { count: 16, offset: true  },
   { count: 16, offset: false },
 ];
 
@@ -164,23 +214,26 @@ export default function SplashLoading() {
   return (
     <div className="splash-container">
       <div className="splash-content">
-        <Canvas w={s} h={s}>
-          <Nucleus x={center.x} y={center.y}
-            r={circleSize}
-            fill={circleColor} />
+        <Canvas w={S} h={S}>
+          <Nucleus
+            x={CENTER.x}
+            y={CENTER.y}
+            r={CIRCLE_SIZE}
+            fill={CIRCLE_COLOR}
+          />
 
-          {
-            crests.map(({ count, offset }, idx) => (
-              <Crest key={idx}
-                count={count}
-                circleSize={circleSize}
-                radius={amp + amp * idx}
-                center={center}
-                offset={offset}
-                delay={0.8 * (idx + 1) / crests.length}
-                fill={circleColor} />
-            ))
-          }
+          {CRESTS.map(({ count, offset }, idx) => (
+            <Crest
+              key={idx}
+              count={count}
+              circleSize={CIRCLE_SIZE}
+              radius={AMP + AMP * idx}
+              center={CENTER}
+              offset={offset}
+              delay={0.8 * (idx + 1) / CRESTS.length}
+              fill={CIRCLE_COLOR}
+            />
+          ))}
         </Canvas>
       </div>
     </div>

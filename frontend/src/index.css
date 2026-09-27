@@ -56,6 +56,31 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+.maintenance-notice {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  width: min(calc(100% - 32px), 760px);
+  transform: translateX(-50%);
+  padding: 10px 14px;
+  border: 1px solid #d97706;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  box-shadow: 0 8px 20px rgba(120, 53, 15, 0.12);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+body.dark .maintenance-notice {
+  background: #2b2110;
+  color: #fcd34d;
+  border-color: #b45309;
+}
+
 button {
   font-family: inherit;
   transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;

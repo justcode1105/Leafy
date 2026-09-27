@@ -1,5 +1,10 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth } from 'firebase/auth'
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth'
 import type { Auth } from 'firebase/auth'
 
 const firebaseConfig = {
@@ -23,3 +28,20 @@ export const firebaseConfigurationError = missingFirebaseValues.length
 export const firebaseAuth: Auth | null = firebaseConfigurationError
   ? null
   : getAuth(initializeApp(firebaseConfig))
+
+export const googleProvider = new GoogleAuthProvider()
+googleProvider.addScope('https://www.googleapis.com/auth/generative-language.retriever')
+googleProvider.setCustomParameters({ prompt: 'select_account' })
+
+export const signInWithGoogle = async () => {
+  if (!firebaseAuth) {
+    throw new Error(firebaseConfigurationError || 'Firebase is not configured for Google sign-in.')
+  }
+
+  return signInWithPopup(firebaseAuth, googleProvider)
+}
+
+export const signOutGoogle = async () => {
+  if (!firebaseAuth) return
+  await signOut(firebaseAuth)
+}

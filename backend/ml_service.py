@@ -1,11 +1,14 @@
 import os
 import io
 import asyncio
+import base64
 import httpx
 from PIL import Image
 import json
 from dotenv import load_dotenv
 from pathlib import Path
+
+from gemini_service import _get_gemini_model
 
 load_dotenv(Path(__file__).with_name('.env'))
 
@@ -132,17 +135,41 @@ async def _predict_with_terraherb(image_bytes: bytes) -> str:
         raise
 
 
-async def _predict_with_gemini(image_bytes: bytes) -> dict:
-    """Use the existing Gemini vision model when PlantNet is unreachable."""
-    from gemini_service import model
+async def _predict_with_gemini(image_bytes: bytes, access_token: str | None = None) -> dict:
+    """Use the authenticated user's Google OAuth token for Gemini vision requests."""
+    if not access_token:
+        raise RuntimeError(
+            "A valid Google OAuth access token is required for Gemini vision fallback.")
 
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
     prompt = (
         "Identify the plant in this image. Return only its most likely common name. "
         "If it is not a plant or cannot be identified, return UNKNOWN."
     )
-    response = await model.generate_content_async([prompt, image])
-    name = response.text.strip().splitlines()[0].strip("*# .")
+
+    model_name = _get_gemini_model()
+    image_b64 = base64.b64encode(image_bytes).decode("utf-8")
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+        response = await client.post(
+            f'https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent',
+            headers={
+                'Content-Type': 'application/json',
+                'Authorization': f'Bearer {access_token}',
+            },
+            json={'contents': [{'parts': [
+                {'text': prompt},
+                {'inline_data': {'mime_type': 'image/jpeg', 'data': image_b64}}
+            ]}]},
+        )
+
+    if response.status_code >= 400:
+        raise RuntimeError(
+            f"Gemini vision fallback failed ({response.status_code}): {response.text[:300]}")
+
+    payload = response.json()
+    text = ''.join(part.get('text', '') for part in (payload.get(
+        'candidates') or [{}])[0].get('content', {}).get('parts', []))
+    name = text.strip().splitlines()[0].strip("*# .")
     if not name or name.upper() == "UNKNOWN":
         raise RuntimeError("No plant could be identified from this image")
     return {"name": name, "confidence": None, "source": "Gemini vision"}
@@ -152,7 +179,7 @@ async def _predict_with_gemini(image_bytes: bytes) -> dict:
 # ---------------------------------------------------------
 
 
-async def predict_herb_from_image(image_bytes: bytes, filename: str = "upload.jpg") -> str:
+async def predict_herb_from_image(image_bytes: bytes, filename: str = "upload.jpg", access_token: str | None = None) -> str:
     print(f"Identifying: {filename}")
     print(f"Image size: {len(image_bytes)} bytes")
 
@@ -167,7 +194,7 @@ async def predict_herb_from_image(image_bytes: bytes, filename: str = "upload.jp
             except Exception as plantnet_error:
                 print(f"PlantNet unavailable: {plantnet_error}")
                 print("Using Gemini vision fallback")
-                result = await _predict_with_gemini(image_bytes)
+                result = await _predict_with_gemini(image_bytes, access_token=access_token)
             confidence = result.get("confidence")
             confidence_text = f" ({confidence:.1%})" if confidence is not None else ""
             print(f"Identified: {result['name']}{confidence_text}")

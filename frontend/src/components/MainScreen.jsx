@@ -14,25 +14,22 @@ import { calculatePlantGrowth } from '../utils/plantGrowth';
 import InstallAppButton from './InstallAppButton';
 import { t } from '../i18n';
 import { getWateringStatus } from '../utils/plantCare';
-
-const HERO_HERBS = [
-  { name: 'Zumbani', img: 'https://www.bio-innovation.org/storage/2022/05/Zumbani_Species_03.jpg', use: 'Leaves used for cough and flu relief.' },
-  { name: 'Baobab', img: 'https://images.unsplash.com/photo-1558694440-03ade9215d7b?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8YmFvYmFifGVufDB8fDB8fHww', use: 'Fruit and leaves are used as an immune tonic.' },
-  { name: 'African Potato', img: 'https://images.pexels.com/photos/7456548/pexels-photo-7456548.jpeg', use: 'Tubers used for inflammation and recovery.' },
-  { name: 'Aloe Vera', img: 'https://images.unsplash.com/photo-1570295835271-04c05b4ed943?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mnx8YWxvZSUyMHZlcmF8ZW58MHx8MHx8fDA%3D', use: 'Gel used for skin care and wound support.' },
-  { name: 'Ginger', img: 'https://images.unsplash.com/photo-1635008388183-04ea0313c5d1?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NXx8Z2luZ2VyfGVufDB8fDB8fHww', use: 'Roots used for asthma and sinus support.' },
-  { name: 'Marula', img: 'https://images.pexels.com/photos/11477745/pexels-photo-11477745.jpeg', use: 'Fruit and oil used for nourishment and skin care.' },
-  { name: 'Moringa', img: 'https://images.unsplash.com/photo-1771643033515-0028fd03b708?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8bW9yaW5nYXxlbnwwfDB8MHx8fDA%3D', use: 'Leaves valued for nutrient-dense greens.' },
-  { name: 'Resurrection Plant', img: 'https://t3.ftcdn.net/jpg/02/88/56/92/240_F_288569264_y6CkvHgymn2mU8dGVeqNFvRwUMw42tcq.jpg', use: 'Known for resilience and interest in plant care.' },
-  { name: 'Gerunium', img: 'https://images.unsplash.com/photo-1624982758922-685d367b7a57?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8Z2VyYW5pdW18ZW58MHwwfDB8fHww', use: 'Often used for respiratory support.' },
-  { name: 'Cactus', img: 'https://images.unsplash.com/photo-1463936575829-25148e1db1b8?w=500&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8Y2FjdHVzfGVufDB8MHwwfHx8MA%3D%3D', use: 'A traditional tonic herb with a long local history.' }
-];
+import { clearGoogleAuth } from '../services/googleAuthService';
+import { getAdminConfig, buildAvatarUrl } from '../services/adminConfig';
 
 export default function MainScreen({ userName, userAvatar, setUserName, setUserAvatar, setHerbImage, setCurrentScreen, gardenState, language = 'en' }) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [history, setHistory] = useState([]);
   const [game, setGame] = useState([]);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
+  const [heroHerbs, setHeroHerbs] = useState(() => getAdminConfig().slides);
+
+  useEffect(() => {
+    const refreshGlobalContent = () => setHeroHerbs(getAdminConfig().slides);
+    refreshGlobalContent();
+    window.addEventListener('leafy-admin-config-updated', refreshGlobalContent);
+    return () => window.removeEventListener('leafy-admin-config-updated', refreshGlobalContent);
+  }, []);
 
   // Garden Calculations
   const allGardenPlants = Array.isArray(gardenState?.gardens)
@@ -90,10 +87,10 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_HERBS.length);
+      setActiveSlide((prev) => (prev + 1) % (heroHerbs.length || 1));
     }, 4000);
     return () => clearInterval(interval);
-  }, []);
+  }, [heroHerbs.length]);
 
   const handleFileDrop = (e) => {
     e.preventDefault();
@@ -118,22 +115,22 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
         </div>
         <div className="header-actions">
           <div className="user-badge">
-            <img src={`/avatars/${userAvatar || 'felix'}.svg`} alt="User avatar" className="user-avatar" />
+            <img src={buildAvatarUrl(userAvatar || 'felix')} alt="User avatar" className="user-avatar" />
             <span className="welcome-badge">{t('hi', language)} {userName || t('explorer', language)}</span>
           </div>
           <InstallAppButton />
           <button className="icon-btn" onClick={() => setCurrentScreen('settings')} title={t('settings', language)}><img src={settingsIcon} alt={t('settings', language)} className='icon-img'/></button>
-          <button className="icon-btn logout-btn" onClick={() => { localStorage.removeItem('leafy_username'); localStorage.removeItem('leafy_avatar'); setUserName(''); setUserAvatar('felix'); setCurrentScreen('onboarding'); }} title={t('sign_out', language)}><img src={exitIcon} alt={t('sign_out', language)} className='icon-img'/></button>
+          <button className="icon-btn logout-btn" onClick={() => { clearGoogleAuth(); localStorage.removeItem('leafy_username'); localStorage.removeItem('leafy_avatar'); localStorage.removeItem('leafy_auth_token'); setUserName(''); setUserAvatar('felix'); setCurrentScreen('onboarding'); }} title={t('sign_out', language)}><img src={exitIcon} alt={t('sign_out', language)} className='icon-img'/></button>
         </div>
       </header>
 
       <section className="slideshow-section">
         <div className="slideshow-container">
-          {HERO_HERBS.map((herb, idx) => (
+          {heroHerbs.map((herb, idx) => (
             <div 
-              key={idx} 
+              key={herb.id || `${herb.name}-${idx}`} 
               className={`slide-card ${idx === activeSlide ? 'active' : ''}`}
-              style={{ backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.7)), url(${herb.img})` }}
+              style={{ backgroundImage: `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.7)), url(${herb.image || herb.img})` }}
             >
               <div className="slide-content">
                 <span className="slide-tag">{t('herb_spotlight', language)}</span>
@@ -143,7 +140,7 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
             </div>
           ))}
           <div className="slide-dots">
-            {HERO_HERBS.map((_, idx) => (
+            {heroHerbs.map((_, idx) => (
               <button 
                 key={idx} 
                 className={`dot ${idx === activeSlide ? 'active-dot' : ''}`}

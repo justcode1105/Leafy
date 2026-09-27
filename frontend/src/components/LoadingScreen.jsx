@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './styles/LoadingScreen.css';
 import API_CONFIG from '../config/api.config';
+import { getOfflineHerbList } from '../services/offlineData';
 
 const API_BASE_URL = `${API_CONFIG.baseURL}/api`;
 
@@ -30,6 +31,24 @@ function shuffleArray(array) {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
+}
+
+function getOfflineDetails(herbName) {
+  const normalizedName = String(herbName || '').toLowerCase().replace(/\bherb\b/g, '').trim();
+  const herb = getOfflineHerbList().find((entry) => {
+    const name = entry.name.toLowerCase();
+    return normalizedName.includes(name) || name.includes(normalizedName);
+  });
+
+  if (!herb) {
+    return `Identified as ${herbName}. Check the leaves, stems, and growing conditions against a trusted local plant guide before using it medicinally.`;
+  }
+
+  return `${herb.summary}\n\nCommon uses: ${herb.uses.join(', ')}.\n\nGrowing conditions: ${herb.growingConditions.sunlight}; ${herb.growingConditions.watering}; ${herb.growingConditions.soil}.`;
+}
+
+function hasUsefulDetails(details) {
+  return details && !/AI guidance|Google AI session|Gemini credentials/i.test(details);
 }
 
 export default function LoadingScreen({ herbImage, setResultData, setCurrentScreen }) {
@@ -102,20 +121,25 @@ export default function LoadingScreen({ herbImage, setResultData, setCurrentScre
     setErrorMessage(null);
     const formData = new FormData();
     formData.append('file', herbImage);
+    const accessToken = localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
 
     try {
       const response = await fetch(`${API_BASE_URL}/identify`, {
         method: 'POST',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         body: formData,
       });
       
       const responseData = await response.json();
       
       if (response.ok && responseData.success) {
+          const herbName = responseData.data?.herb || responseData.herbName || responseData.name || 'Unknown plant';
+          const apiDetails = responseData.data?.info || responseData.explanation || '';
           pendingResult.current = {
               id: Date.now(),
-              herbName: responseData.data.herb,
-              details: responseData.data.info,
+            herbName,
+            details: hasUsefulDetails(apiDetails) ? apiDetails : getOfflineDetails(herbName),
+            confidence: responseData.data?.confidence ?? null,
               date: new Date().toLocaleDateString()
           };
           // Signal animation to speed up and wrap up

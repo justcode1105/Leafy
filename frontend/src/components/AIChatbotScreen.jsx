@@ -16,14 +16,27 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
   const [draft, setDraft] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(true);
   const bottomRef = useRef(null);
 
   const promptLabel = t('ask_about_garden', language);
-  const headerTitle = t('ai_assistant', language);
   const backLabel = t('back', language);
   const sendLabel = t('send', language);
   const sendingLabel = t('sending', language);
   const errorLabel = t('chat_error', language);
+
+  const renderMarkdownText = (text) => {
+    if (!text) return '';
+    const escaped = text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+    return escaped
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/\n/g, '<br />');
+  };
 
   const welcomeText = t('chat_intro', language);
   const quickPrompts = [
@@ -45,6 +58,7 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
     const trimmed = (textOverride ?? draft).trim();
     if (!trimmed || isLoading) return;
 
+    setShowSuggestions(false);
     const userMessage = { id: crypto.randomUUID?.() ?? `msg-${Date.now()}`, sender: 'user', text: trimmed };
     setMessages((prev) => [...prev, userMessage]);
     setDraft('');
@@ -52,9 +66,13 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
     setIsLoading(true);
 
     try {
+      const accessToken = localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
       const response = await fetch(`${API_CONFIG.baseURL}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+        },
         body: JSON.stringify({
           message: trimmed,
           language,
@@ -96,18 +114,22 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
       <div className="ai-chatbot-shell">
         <header className="ai-chatbot-header">
           <button className="back-button" type="button" onClick={() => setCurrentScreen('main')}>
-            ← {backLabel}
+            {backLabel}
           </button>
-          <div className="ai-chatbot-title-wrap">
-            <div className="ai-chatbot-badge">AI</div>
-            <h1>{headerTitle}</h1>
-          </div>
         </header>
 
         <div className="ai-chatbot-messages">
           {messages.map((msg) => (
-            <div key={msg.id} className={`chat-bubble ${msg.sender === 'user' ? 'user' : 'bot'}`}>
-              {msg.text}
+            <div
+              key={msg.id}
+              className={`chat-bubble ${msg.sender === 'user' ? 'user' : 'bot'}`}
+              dangerouslySetInnerHTML={
+                msg.sender === 'bot'
+                  ? { __html: renderMarkdownText(msg.text) }
+                  : undefined
+              }
+            >
+              {msg.sender === 'user' ? msg.text : null}
             </div>
           ))}
 
@@ -123,18 +145,20 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
           <div ref={bottomRef} />
         </div>
 
-        <div className="ai-chatbot-suggestions" aria-label="Quick AI prompts">
-          {quickPrompts.map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              className="ai-chatbot-suggestion"
-              onClick={() => !isLoading && sendMessage(prompt)}
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
+        {showSuggestions && (
+          <div className="ai-chatbot-suggestions" aria-label="Quick AI prompts">
+            {quickPrompts.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                className="ai-chatbot-suggestion"
+                onClick={() => !isLoading && sendMessage(prompt)}
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+        )}
 
         <form className="ai-chatbot-form" onSubmit={handleSubmit}>
           <textarea

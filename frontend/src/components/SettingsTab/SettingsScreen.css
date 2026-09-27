@@ -165,6 +165,90 @@ body.dark button:not(.theme-button.active) {
   color: #ffffff;
 }
 
+.settings-screen .theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 42px;
+  color: var(--text-main);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-screen .theme-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.settings-screen .theme-toggle-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 30px;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.settings-screen .theme-toggle-thumb {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.2);
+  transition: transform 0.2s ease;
+}
+
+.settings-screen .theme-toggle input:checked + .theme-toggle-track {
+  background: var(--primary-green);
+  border-color: var(--primary-green);
+}
+
+.settings-screen .theme-toggle input:checked + .theme-toggle-track .theme-toggle-thumb {
+  transform: translateX(22px);
+}
+
+.settings-screen .theme-toggle input:focus-visible + .theme-toggle-track {
+  outline: 3px solid rgba(44, 94, 59, 0.3);
+  outline-offset: 2px;
+}
+
+.settings-screen .admin-trigger-wrapper {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.settings-screen .admin-trigger {
+  min-height: 0;
+  padding: 4px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(107, 114, 128, 0.7);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  line-height: 1.2;
+  opacity: 0.12;
+  text-transform: lowercase;
+  text-align: center;
+  transition: opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+
+.settings-screen .admin-trigger:hover,
+.settings-screen .admin-trigger:focus-visible {
+  opacity: 0.9;
+  transform: translateY(-1px);
+  border-color: var(--primary-green);
+  background: rgba(44, 94, 59, 0.08);
+}
+
 .settings-screen .back-button {
   width: auto;
   text-align: center;
