@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import './styles/AIChatbotScreen.css';
 import API_CONFIG from '../config/api.config';
 import { t } from '../i18n';
@@ -10,6 +12,12 @@ const initialMessages = [
     text: 'Hi! I can help with herb care, gardening tips, and plant health questions. Ask me anything about your garden.'
   }
 ];
+
+const normalizeChatMarkdown = (text) => String(text || '')
+  // Normalize common model-generated dash-list variants to standard Markdown.
+  .replace(/^\s*(?:--|[–—])\s+(?=\S)/gm, '- ')
+  // Treat standalone double-dash separators like Markdown horizontal rules.
+  .replace(/^\s*--\s*$/gm, '---');
 
 export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen, language = 'en' }) {
   const [messages, setMessages] = useState(initialMessages);
@@ -25,17 +33,9 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
   const sendingLabel = t('sending', language);
   const errorLabel = t('chat_error', language);
 
-  const renderMarkdownText = (text) => {
-    if (!text) return '';
-    const escaped = text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
-    return escaped
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.+?)\*/g, '<em>$1</em>')
-      .replace(/\n/g, '<br />');
+  const markdownComponents = {
+    a: ({ node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
+    table: ({ node, ...props }) => <div className="chat-table-wrap"><table {...props} /></div>,
   };
 
   const welcomeText = t('chat_intro', language);
@@ -123,13 +123,12 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
             <div
               key={msg.id}
               className={`chat-bubble ${msg.sender === 'user' ? 'user' : 'bot'}`}
-              dangerouslySetInnerHTML={
-                msg.sender === 'bot'
-                  ? { __html: renderMarkdownText(msg.text) }
-                  : undefined
-              }
             >
-              {msg.sender === 'user' ? msg.text : null}
+              {msg.sender === 'bot' ? (
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                  {normalizeChatMarkdown(msg.text)}
+                </ReactMarkdown>
+              ) : msg.text}
             </div>
           ))}
 
