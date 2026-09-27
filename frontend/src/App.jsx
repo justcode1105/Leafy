@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import AuthScreen from './components/AuthScreen';
 import OnboardingScreen from './components/OnboardingScreen';
 import MainScreen from './components/MainScreen';
@@ -756,6 +757,7 @@ if (currentScreen === 'results_panel') {
     <>
       <MaintenanceNotice enabled={maintenanceMode} message={maintenanceMessage} maintenanceUntil={maintenanceUntil} />
       {renderScreen()}
+      <Analytics />
     </>
   );
 }
