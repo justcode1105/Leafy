@@ -25,9 +25,20 @@ const allowedOrigins = new Set([
 	'http://127.0.0.1:3000',
 ]);
 
+function isVercelOrigin(origin) {
+	try {
+		const parsedOrigin = new URL(origin);
+		return parsedOrigin.protocol === 'https:'
+			&& !parsedOrigin.port
+			&& (parsedOrigin.hostname === 'vercel.app' || parsedOrigin.hostname.endsWith('.vercel.app'));
+	} catch {
+		return false;
+	}
+}
+
 app.use(cors({
 	origin: (origin, callback) => {
-		if (!origin || allowedOrigins.has(origin.replace(/\/$/, ''))) {
+		if (!origin || allowedOrigins.has(origin.replace(/\/$/, '')) || isVercelOrigin(origin)) {
 			return callback(null, true);
 		}
 		return callback(new Error('Origin is not allowed by CORS'));

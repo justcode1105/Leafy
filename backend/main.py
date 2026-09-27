@@ -319,7 +319,7 @@ USER_PROFILE = {}
 
 # ==================== CORS CONFIGURATION ====================
 
-# Security: allow only the frontend origins used in local/dev and browser testing.
+# Allow the production site plus Vercel preview deployments and local development.
 frontend_origins = {
     os.getenv("FRONTEND_URL", "http://localhost:5174").rstrip("/"),
     "https://leafyzw.vercel.app",
@@ -335,7 +335,7 @@ frontend_origins = {
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(frontend_origins),
-    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1):(3000|4173|5173|5174)",
+    allow_origin_regex=r"^https://([a-zA-Z0-9-]+\.)*vercel\.app$|^https?://(localhost|127\.0\.0\.1):(3000|4173|5173|5174)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
