@@ -4,8 +4,3 @@ uvicorn[standard]>=0.27,<1.0
 python-multipart>=0.0.9,<1.0
 python-dotenv>=1.0,<2.0
 httpx>=0.27,<1.0
-requests>=2.31,<3.0
-Pillow>=10.0,<13.0
-
-# The optional local TerraHerb model (USE_LOCAL_MODEL=True) has separate,
-# project-specific model dependencies and weights; install those as needed.

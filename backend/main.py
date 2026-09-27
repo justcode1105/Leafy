@@ -2,7 +2,7 @@ import os
 import secrets
 import hmac
 import asyncio
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Header
 from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,7 +19,6 @@ from pathlib import Path
 # Import the logic from your other service files
 from gemini_service import fetch_herb_info, generate_with_gemini
 from ml_service import predict_herb_from_image
-from herb_database import herb_database
 from price_scraper import scrape_prices
 
 # Load environment variables from the .env file
@@ -473,18 +472,14 @@ async def chat_with_ai(payload: ChatRequest, request: Request):
 
 @app.get("/api/herbs/search")
 async def search_herbs(q: str = "", limit: int = 8):
-    """Return fast local recommendations for the garden setup search."""
-    if len(q.strip()) < 1:
-        return {"success": True, "data": []}
-    return {"success": True, "data": herb_database.search(q, limit)}
+    """Return no local catalog results; image identification remains available."""
+    return {"success": True, "data": []}
 
 
 @app.get("/api/herbs/{scientific_name:path}")
 async def get_herb_details(scientific_name: str):
-    herb = herb_database.details(scientific_name)
-    if not herb:
-        raise HTTPException(status_code=404, detail="Herb not found")
-    return {"success": True, "data": herb}
+    raise HTTPException(
+        status_code=404, detail="Herb catalog is not configured")
 
 
 @app.get("/api/herb-prices")
@@ -585,14 +580,7 @@ async def update_profile(profile_data: dict):
 
 @app.get("/growing-conditions/herb/{herb_id}")
 async def get_growing_conditions(herb_id: int):
-    """Get growing conditions for a herb from the database"""
-    # Try to get from herb database
-    herb_data = herb_database.details(str(herb_id)) if herb_database else None
-
-    if herb_data and "growing_conditions" in herb_data:
-        return herb_data["growing_conditions"]
-
-    # Return default growing conditions if not found
+    """Return general growing conditions when no plant catalog is configured."""
     return {
         "herb_id": herb_id,
         "soil_type": "Well-drained soil",
@@ -702,15 +690,13 @@ async def identify_herb(request: Request, file: UploadFile = File(...), language
                 else:
                     benefits_info = f"Identified as {herb_name}. Detailed information is temporarily unavailable."
 
-        local_record = herb_database.find_by_name(herb_name)
-
         return {
             "success": True,
             "data": {
                 "herb": herb_name,
                 "info": benefits_info,
-                "image_url": local_record.get("image_url") if local_record else herb_database.image_for_name(herb_name),
-                "scientific_name": local_record.get("scientific_name") if local_record else None,
+                "image_url": f"https://commons.wikimedia.org/wiki/Special:FilePath/{quote(herb_name)}.jpg?width=800",
+                "scientific_name": None,
                 "confidence": confidence,
             }
         }
@@ -764,35 +750,18 @@ async def health_check():
 
 @app.get("/herbs")
 async def get_all_herbs():
-    """Get all herbs from the database"""
-    if herb_database and hasattr(herb_database, 'get_all'):
-        return herb_database.get_all()
-
-    # Return empty list if no database available
+    """Return an empty list because this service has no bundled herb catalog."""
     return []
 
 
 @app.get("/herbs/{herb_id}")
 async def get_herb_by_id(herb_id: int):
-    """Get a herb by ID"""
-    if herb_database and hasattr(herb_database, 'get_by_id'):
-        herb = herb_database.get_by_id(herb_id)
-        if herb:
-            return herb
-
-    raise HTTPException(status_code=404, detail="Herb not found")
+    raise HTTPException(
+        status_code=404, detail="Herb catalog is not configured")
 
 
 @app.get("/herbs/search")
 async def search_herbs_by_name(q: str = ""):
-    """Search herbs by name"""
-    if len(q.strip()) < 1:
-        return {"results": [], "count": 0}
-
-    if herb_database and hasattr(herb_database, 'search'):
-        results = herb_database.search(q)
-        return {"results": results, "count": len(results)}
-
     return {"results": [], "count": 0}
 
 
@@ -804,15 +773,8 @@ async def identify_herb_endpoint(file: UploadFile = File(...)):
 
 @app.get("/herbs/{herb_id}/details")
 async def get_herb_details_by_id(herb_id: int):
-    """Get detailed herb information"""
-    if herb_database and hasattr(herb_database, 'get_by_id'):
-        herb = herb_database.get_by_id(herb_id)
-        if herb:
-            # Add growing conditions if available
-            conditions = await get_growing_conditions(herb_id)
-            return {**herb, "growing_conditions": conditions}
-
-    raise HTTPException(status_code=404, detail="Herb not found")
+    raise HTTPException(
+        status_code=404, detail="Herb catalog is not configured")
 
 # ==================== STARTUP ====================
 

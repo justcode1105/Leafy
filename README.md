@@ -11,11 +11,6 @@ services:
 - **Node service** (`backend2/`): authenticated analysis history plus the
   Roboflow and Gemini-powered identification flow.
 
-The repository also contains the original model projects under
-`backend/Herbalist/`, `backend/Herbify/`, and
-`backend/Herbify-Application-Server/`. They are useful model and dataset
-resources, but are not required for the main Leafy development workflow.
-
 ## Requirements
 
 - Node.js 20 or newer and npm
@@ -45,7 +40,7 @@ other file containing real secrets.
 cd backend
 python -m venv .venv
 source .venv/bin/activate
-pip install fastapi uvicorn python-dotenv google-generativeai httpx requests pillow python-multipart
+pip install -r requirements.txt
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -107,10 +102,8 @@ cd backend2 && npm start
 
 - FastAPI stores garden and profile data in memory, so those values reset when
   the process restarts.
-- The FastAPI service uses the bundled `backend/Herbalist/medicinal.csv` data
-  by default.
-- Live plant enrichment is optional through `TREFLE_API_KEY` and
-  `PERENUAL_API_KEY`.
+- The FastAPI service does not bundle a local herb catalog. Plant image
+  identification uses PlantNet with Gemini vision as a fallback.
 - Price results are only returned from configured public retailer pages. Set
   `PRICE_SOURCES_JSON` or the retailer URL variables in `backend/.env`.
 - The Node analysis endpoints requiring history or profile data expect a
@@ -121,10 +114,9 @@ cd backend2 && npm start
 ```text
 Leafy/
 ├── frontend/                         React/Vite PWA
-├── backend/                          FastAPI API and bundled herb data
+├── backend/                          FastAPI API
 ├── backend2/                         Node analysis/history API
-├── docs/                             Project documentation
-└── backend/Herbify*/                 Model and legacy application resources
+└── docs/                             Project documentation
 ```
 
 ## Safety

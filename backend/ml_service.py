@@ -1,31 +1,12 @@
 import os
-import io
-import asyncio
 import base64
 import httpx
-from PIL import Image
-import json
 from dotenv import load_dotenv
 from pathlib import Path
 
 from gemini_service import _get_gemini_model
 
 load_dotenv(Path(__file__).with_name('.env'))
-
-# ---------------------------------------------------------
-# LOCAL TERRAHERB MODEL SETUP
-# ---------------------------------------------------------
-USE_LOCAL_MODEL = os.getenv("USE_LOCAL_MODEL", "False").lower() == "true"
-
-if USE_LOCAL_MODEL:
-    try:
-        from terraherb import model_utils
-        MODEL_PATH = "models/terraherb_weights.pt"
-        herb_model = model_utils.load_model(MODEL_PATH)
-        print("Local Terraherb model loaded")
-    except Exception as e:
-        print(f"Failed to load Terraherb model: {e}")
-        USE_LOCAL_MODEL = False
 
 # ---------------------------------------------------------
 # PLANTNET API SETUP
@@ -117,24 +98,6 @@ async def _predict_with_plantnet(image_bytes: bytes, filename: str = "image.jpg"
 # ---------------------------------------------------------
 
 
-# ---------------------------------------------------------
-# LOCAL MODEL PREDICTION
-# ---------------------------------------------------------
-
-
-async def _predict_with_terraherb(image_bytes: bytes) -> str:
-    try:
-        loop = asyncio.get_running_loop()
-        image = Image.open(io.BytesIO(image_bytes))
-        if image.size[0] > 1024:
-            image.thumbnail((1024, 1024))
-        predicted = await loop.run_in_executor(None, herb_model.predict, image)
-        return predicted
-    except Exception as e:
-        print(f"Local model error: {e}")
-        raise
-
-
 async def _predict_with_gemini(image_bytes: bytes, access_token: str | None = None) -> dict:
     """Use the authenticated user's Google OAuth token for Gemini vision requests."""
     if not access_token:
@@ -184,21 +147,17 @@ async def predict_herb_from_image(image_bytes: bytes, filename: str = "upload.jp
     print(f"Image size: {len(image_bytes)} bytes")
 
     try:
-        if USE_LOCAL_MODEL:
-            print("Using local model")
-            return await _predict_with_terraherb(image_bytes)
-        else:
-            print("Using PlantNet API")
-            try:
-                result = await _predict_with_plantnet(image_bytes, filename)
-            except Exception as plantnet_error:
-                print(f"PlantNet unavailable: {plantnet_error}")
-                print("Using Gemini vision fallback")
-                result = await _predict_with_gemini(image_bytes, access_token=access_token)
-            confidence = result.get("confidence")
-            confidence_text = f" ({confidence:.1%})" if confidence is not None else ""
-            print(f"Identified: {result['name']}{confidence_text}")
-            return result
+        print("Using PlantNet API")
+        try:
+            result = await _predict_with_plantnet(image_bytes, filename)
+        except Exception as plantnet_error:
+            print(f"PlantNet unavailable: {plantnet_error}")
+            print("Using Gemini vision fallback")
+            result = await _predict_with_gemini(image_bytes, access_token=access_token)
+        confidence = result.get("confidence")
+        confidence_text = f" ({confidence:.1%})" if confidence is not None else ""
+        print(f"Identified: {result['name']}{confidence_text}")
+        return result
 
     except Exception as e:
         print(f"Identification failed: {e}")

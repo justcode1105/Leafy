@@ -28,6 +28,13 @@ dist-ssr
 # Dependencies
 node_modules/
 **/node_modules/
+__pycache__/
+*.py[cod]
+
+# Removed legacy standalone plant-model repositories (preserve local copies).
+/backend/Herbalist/
+/backend/Herbify/
+/backend/Herbify-Application-Server/
 
 # Env files
 .env
