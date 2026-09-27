@@ -87,7 +87,10 @@ def get_google_oauth_config() -> Dict[str, str]:
     return {
         "client_id": os.getenv("GOOGLE_CLIENT_ID", ""),
         "client_secret": os.getenv("GOOGLE_CLIENT_SECRET", ""),
-        "redirect_uri": os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback"),
+        "redirect_uri": os.getenv(
+            "GOOGLE_REDIRECT_URI",
+            "https://leafy-4.onrender.com/api/auth/google/callback",
+        ),
         "frontend_origin": frontend_origin,
     }
 
@@ -412,7 +415,8 @@ async def get_weather(latitude: float = -17.8252, longitude: float = 31.0335):
         weather_data = response.json()
         weather_cache["latest"] = weather_data
         return weather_data
-    except (httpx.TimeoutException, httpx.RequestError) as error:
+    except (httpx.HTTPError, ValueError) as error:
+        print(f"Weather provider request failed: {error}")
         if weather_cache.get("latest"):
             return weather_cache["latest"]
         return {"available": False, "message": "Live weather is temporarily unavailable"}
