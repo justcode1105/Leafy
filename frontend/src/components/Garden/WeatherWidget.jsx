@@ -3,7 +3,7 @@ import './WeatherWidget.css';
 
 // Harare, Zimbabwe — used only if the browser can't/won't share a location.
 const FALLBACK_LOCATION = { latitude: -17.8252, longitude: 31.0335, label: 'Harare' };
-const WEATHER_API_URL = import.meta.env.VITE_API_URL || '';
+const WEATHER_API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://leafy-4.onrender.com' : '');
 
 // WMO weather codes -> icon, label, and whether the code means "wet"
 const WEATHER_CODES = {

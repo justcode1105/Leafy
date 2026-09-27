@@ -322,6 +322,7 @@ USER_PROFILE = {}
 # Security: allow only the frontend origins used in local/dev and browser testing.
 frontend_origins = {
     os.getenv("FRONTEND_URL", "http://localhost:5174").rstrip("/"),
+    "https://leafyzw.vercel.app",
     "http://localhost:3000",
     "http://localhost:5173",
     "http://localhost:5174",

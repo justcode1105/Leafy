@@ -5,12 +5,12 @@ const hostname = window.location.hostname;
 const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
 
 // ---- Determine base URLs ----
-const NODE_API_URL = import.meta.env.VITE_NODE_API_URL || 'https://leafy-t80i.onrender.com';
+const NODE_API_URL = (import.meta.env.VITE_NODE_API_URL || 'https://leafy-t80i.onrender.com').replace(/\/+$/, '');
 let FASTAPI_API_URL;
 
 if (import.meta.env.PROD) {
-  // In production, use the configured FastAPI service URL.
-  FASTAPI_API_URL = import.meta.env.VITE_FASTAPI_API_URL || '/fastapi';
+  // Production APIs run as separate Render services.
+  FASTAPI_API_URL = import.meta.env.VITE_FASTAPI_API_URL || 'https://leafy-4.onrender.com';
 } else if (isLocalhost) {
   // Development: FastAPI remains local; backend2 is hosted on Render.
   FASTAPI_API_URL = import.meta.env.VITE_FASTAPI_API_URL || 'http://localhost:8000';
@@ -18,6 +18,7 @@ if (import.meta.env.PROD) {
   // Network (e.g., same network, different device)
   FASTAPI_API_URL = import.meta.env.VITE_FASTAPI_API_URL_NETWORK || `http://${hostname}:8000`;
 }
+FASTAPI_API_URL = FASTAPI_API_URL.replace(/\/+$/, '');
 
 console.log(`Node API URL: ${NODE_API_URL}`);
 console.log(`FastAPI URL: ${FASTAPI_API_URL}`);

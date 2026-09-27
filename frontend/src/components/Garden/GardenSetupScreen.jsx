@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { t } from '../../i18n';
 import { createDefaultGarden, getGardenName } from '../../utils/gardenDefaults';
 
-const HERB_API_URL = import.meta.env.VITE_API_URL || '';
+const HERB_API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://leafy-4.onrender.com' : '');
 
 export default function GardenSetupScreen({ gardenState, updateGarden, setCurrentScreen, setupMode = 'garden', language = 'en' }) {
   const plantOnly = setupMode === 'plant';

@@ -14,7 +14,25 @@ const upload = multer({
 	limits: { fileSize: 10 * 1024 * 1024 },
 });
 
-app.use(cors());
+const allowedOrigins = new Set([
+	(process.env.FRONTEND_URL || 'https://leafyzw.vercel.app').replace(/\/$/, ''),
+	'https://leafyzw.vercel.app',
+	'http://localhost:5174',
+	'http://localhost:5173',
+	'http://localhost:3000',
+	'http://127.0.0.1:5174',
+	'http://127.0.0.1:5173',
+	'http://127.0.0.1:3000',
+]);
+
+app.use(cors({
+	origin: (origin, callback) => {
+		if (!origin || allowedOrigins.has(origin.replace(/\/$/, ''))) {
+			return callback(null, true);
+		}
+		return callback(new Error('Origin is not allowed by CORS'));
+	},
+}));
 app.use(express.json());
 
 function getBearerToken(request) {

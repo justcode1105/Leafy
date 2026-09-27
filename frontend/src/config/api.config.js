@@ -12,7 +12,7 @@ const isLocalhost = hostname === 'localhost' ||
 const DEV_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 // For production
-const PROD_API_URL = import.meta.env.VITE_API_URL_PROD || '/api';
+const PROD_API_URL = import.meta.env.VITE_API_URL_PROD || 'https://leafy-4.onrender.com';
 
 // For network access (phone testing)
 const NETWORK_API_URL = import.meta.env.VITE_API_URL_NETWORK || `http://${hostname}:8000`;
@@ -29,6 +29,7 @@ if (import.meta.env.PROD) {
   // Phone/network access: use the current hostname
   API_URL = NETWORK_API_URL;
 }
+API_URL = API_URL.replace(/\/+$/, '');
 
 console.log(`Leafy API URL: ${API_URL}`);
 console.log(`Running on: ${hostname}`);
