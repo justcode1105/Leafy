@@ -1,4 +1,4 @@
-import { useState, useEffect, Suspense, lazy } from 'react';
+import { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import AuthScreen from './components/AuthScreen';
 import OnboardingScreen from './components/OnboardingScreen';
 import MainScreen from './components/MainScreen';
@@ -73,7 +73,60 @@ function MaintenanceNotice({ enabled, message, maintenanceUntil }) {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState('splash');
+  const [currentScreen, setCurrentScreenState] = useState('splash');
+  const currentScreenRef = useRef('splash');
+  const screenHistoryReadyRef = useRef(false);
+  const setCurrentScreen = (requestedScreen, options = {}) => {
+    const nextScreen = typeof requestedScreen === 'function'
+      ? requestedScreen(currentScreenRef.current)
+      : requestedScreen;
+    if (typeof nextScreen !== 'string' || nextScreen === currentScreenRef.current) return;
+
+    currentScreenRef.current = nextScreen;
+    setCurrentScreenState(nextScreen);
+
+    // Loading and splash are transient screens: leave the current history entry
+    // pointing at the page the user should return to if they press Back.
+    if (typeof window === 'undefined' || ['splash', 'loading'].includes(nextScreen)) return;
+
+    const entry = {
+      ...(window.history.state && typeof window.history.state === 'object' ? window.history.state : {}),
+      leafyAppScreen: nextScreen,
+    };
+    const currentEntry = window.history.state;
+    const replace = options.replaceHistory
+      ?? (!screenHistoryReadyRef.current || nextScreen === 'onboarding');
+
+    if (currentEntry?.leafyAppScreen === nextScreen) {
+      screenHistoryReadyRef.current = true;
+      return;
+    }
+
+    if (replace) {
+      window.history.replaceState(entry, '', window.location.href);
+    } else {
+      window.history.pushState(entry, '', window.location.href);
+    }
+    screenHistoryReadyRef.current = true;
+  };
+
+  useEffect(() => {
+    const handlePopState = (event) => {
+      const previousScreen = event.state?.leafyAppScreen;
+      if (typeof previousScreen !== 'string') return;
+      currentScreenRef.current = previousScreen;
+      screenHistoryReadyRef.current = true;
+      setCurrentScreenState(previousScreen);
+    };
+
+    window.history.replaceState(
+      { ...(window.history.state || {}), leafyAppScreen: currentScreenRef.current },
+      '',
+      window.location.href,
+    );
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
   const [gardenSetupMode, setGardenSetupMode] = useState('garden');
   const [userName, setUserName] = useState('');
   const [userAvatar, setUserAvatar] = useState('felix');

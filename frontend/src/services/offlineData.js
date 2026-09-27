@@ -102,6 +102,177 @@ export const LOCAL_HERB_LIBRARY = [
       watering: 'Moderate watering',
       soil: 'Well-drained fertile soil'
     }
+  },
+  {
+    id: 'zumbani',
+    name: 'Zumbani',
+    scientificName: 'Lippia javanica',
+    type: 'African aromatic shrub',
+    summary: 'A southern African aromatic shrub also called fever tea in regional sources.',
+    uses: ['Indigenous garden plant', 'Aromatic leaves'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Water while establishing; then according to rainfall', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'african-wormwood',
+    name: 'African Wormwood',
+    scientificName: 'Artemisia afra',
+    type: 'African aromatic shrub',
+    summary: 'A strongly aromatic southern African shrub with several regional names.',
+    uses: ['Indigenous garden plant', 'Aromatic leaves'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Moderate while establishing', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'african-basil',
+    name: 'African Basil',
+    scientificName: 'Ocimum gratissimum',
+    type: 'herb',
+    summary: 'A warm-climate aromatic basil grown for its fragrant leaves.',
+    uses: ['Cooking', 'Aromatic garden plant'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Keep lightly moist', soil: 'Fertile, well-drained soil' }
+  },
+  {
+    id: 'moringa',
+    name: 'Moringa',
+    scientificName: 'Moringa oleifera',
+    type: 'African food tree',
+    summary: 'A drought-tolerant edible-leaved tree grown in tropical and subtropical regions.',
+    uses: ['Food plant', 'Shade tree'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Water while establishing; drought tolerant once established', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'rooibos',
+    name: 'Rooibos',
+    scientificName: 'Aspalathus linearis',
+    type: 'fynbos shrub',
+    summary: 'A South African fynbos shrub with specialized climate and soil requirements.',
+    uses: ['Indigenous garden plant', 'Traditional infusion'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Follow local fynbos cultivation guidance', soil: 'Acidic, nutrient-poor sandy soil' }
+  },
+  {
+    id: 'buchu',
+    name: 'Buchu',
+    scientificName: 'Agathosma betulina',
+    type: 'fynbos shrub',
+    summary: 'A fragrant shrub from South Africa’s Cape Floristic Region.',
+    uses: ['Indigenous garden plant', 'Aromatic leaves'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Follow local fynbos cultivation guidance', soil: 'Acidic, sharply drained soil' }
+  },
+  {
+    id: 'imphepho',
+    name: 'Imphepho',
+    scientificName: 'Helichrysum odoratissimum',
+    type: 'African flowering herb',
+    summary: 'An aromatic southern African everlasting; the common name can refer to several species.',
+    uses: ['Indigenous garden plant', 'Pollinator-friendly planting'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Moderate; avoid waterlogged soil', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'african-potato',
+    name: 'African Potato',
+    scientificName: 'Hypoxis hemerocallidea',
+    type: 'African geophyte',
+    summary: 'A southern African flowering geophyte; check local conservation guidance before sourcing.',
+    uses: ['Indigenous garden plant'],
+    growingConditions: { sunlight: 'Sun to partial shade', watering: 'Water during active growth', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'wild-garlic',
+    name: 'Wild Garlic',
+    scientificName: 'Tulbaghia violacea',
+    type: 'African bulb',
+    summary: 'A hardy southern African bulb with garlic-scented leaves and flowers.',
+    uses: ['Edible leaves', 'Ornamental plant'],
+    growingConditions: { sunlight: 'Full sun to partial shade', watering: 'Moderate watering', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'baobab',
+    name: 'Baobab',
+    scientificName: 'Adansonia digitata',
+    type: 'African tree',
+    summary: 'An iconic African tree with edible fruit; needs ample room and a warm climate.',
+    uses: ['Food plant', 'Shade tree'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Low to moderate once established', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'marula',
+    name: 'Marula',
+    scientificName: 'Sclerocarya birrea',
+    type: 'African fruit tree',
+    summary: 'A culturally important southern African fruit tree suited to warm, dry regions.',
+    uses: ['Food plant', 'Shade tree'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Water while establishing', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'african-ginger',
+    name: 'African Ginger',
+    scientificName: 'Siphonochilus aethiopicus',
+    type: 'African geophyte',
+    summary: 'A southern African ginger relative; check local conservation guidance before sourcing.',
+    uses: ['Indigenous garden plant'],
+    growingConditions: { sunlight: 'Partial shade', watering: 'Water during active growth', soil: 'Rich, well-drained soil' }
+  },
+  {
+    id: 'devils-claw',
+    name: "Devil's Claw",
+    scientificName: 'Harpagophytum procumbens',
+    type: 'Kalahari desert plant',
+    summary: 'A Kalahari-region plant; source only from responsible, traceable cultivation.',
+    uses: ['Indigenous garden plant'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Very low; requires specialist conditions', soil: 'Sandy, sharply drained soil' }
+  },
+  {
+    id: 'oregano',
+    name: 'Oregano',
+    scientificName: 'Origanum vulgare',
+    type: 'herb',
+    summary: 'A sun-loving Mediterranean culinary herb that prefers well-drained soil.',
+    uses: ['Cooking', 'Aromatic garden plant'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Allow soil to dry slightly between watering', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'lavender',
+    name: 'Lavender',
+    scientificName: 'Lavandula angustifolia',
+    type: 'herb',
+    summary: 'A fragrant Mediterranean shrub suited to sunny sites with good drainage.',
+    uses: ['Aromatic garden plant', 'Pollinator-friendly planting'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Low to moderate watering', soil: 'Sandy, well-drained soil' }
+  },
+  {
+    id: 'sage',
+    name: 'Common Sage',
+    scientificName: 'Salvia officinalis',
+    type: 'herb',
+    summary: 'A drought-tolerant culinary shrub suited to sunny, well-drained sites.',
+    uses: ['Cooking', 'Aromatic garden plant'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Low to moderate watering', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'chamomile',
+    name: 'German Chamomile',
+    scientificName: 'Matricaria chamomilla',
+    type: 'herb',
+    summary: 'An annual flowering herb grown for its flowers and pollinator value.',
+    uses: ['Flower garden', 'Pollinator-friendly planting'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Keep lightly moist', soil: 'Well-drained soil' }
+  },
+  {
+    id: 'dill',
+    name: 'Dill',
+    scientificName: 'Anethum graveolens',
+    type: 'herb',
+    summary: 'An annual culinary herb with aromatic leaves and seeds.',
+    uses: ['Cooking', 'Pollinator-friendly planting'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Keep lightly moist', soil: 'Fertile, well-drained soil' }
+  },
+  {
+    id: 'fennel',
+    name: 'Fennel',
+    scientificName: 'Foeniculum vulgare',
+    type: 'herb',
+    summary: 'A tall aromatic herb grown for its leaves, seeds, and sometimes bulb.',
+    uses: ['Cooking', 'Pollinator-friendly planting'],
+    growingConditions: { sunlight: 'Full sun', watering: 'Moderate watering', soil: 'Fertile, well-drained soil' }
   }
 ];
 

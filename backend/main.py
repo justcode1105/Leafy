@@ -12,7 +12,7 @@ from fastapi import HTTPException
 import random
 import httpx
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from pydantic import BaseModel
 from pathlib import Path
 
@@ -20,6 +20,11 @@ from pathlib import Path
 from gemini_service import fetch_herb_info, generate_with_gemini
 from ml_service import predict_herb_from_image
 from price_scraper import scrape_prices
+from herb_catalog import (
+    all_herbs,
+    find_herb_async,
+    search_herbs as search_catalog_herbs,
+)
 
 # Load environment variables from the .env file
 load_dotenv(Path(__file__).with_name('.env'))
@@ -28,6 +33,9 @@ GOOGLE_SCOPES = "openid https://www.googleapis.com/auth/userinfo.email https://w
 
 app = FastAPI(title="Leafy API")
 weather_cache = {}
+weather_cache_updated = {}
+WEATHER_CACHE_TTL_SECONDS = 15 * 60
+WEATHER_MAX_STALE_SECONDS = 6 * 60 * 60
 ADMIN_CONFIG_PATH = Path(__file__).with_name("admin_config.json")
 admin_config_subscribers = set()
 DEFAULT_ADMIN_CONFIG = {
@@ -399,7 +407,22 @@ async def update_global_admin_config(payload: Dict[str, Any], x_admin_password: 
 
 @app.get("/api/weather")
 async def get_weather(latitude: float = -17.8252, longitude: float = 31.0335):
-    """Proxy weather requests so browser network restrictions do not break the widget."""
+    """Get global weather, falling back to MET Norway if Open-Meteo is unavailable."""
+    cache_key = f"{latitude:.3f}:{longitude:.3f}"
+    now = datetime.now(timezone.utc).timestamp()
+    cached_weather = weather_cache.get(cache_key)
+    cache_age = now - weather_cache_updated.get(cache_key, 0)
+    if cached_weather and cache_age < WEATHER_CACHE_TTL_SECONDS:
+        return {**cached_weather, "cached": True}
+
+    def cache_result(weather_data: Dict[str, Any]) -> Dict[str, Any]:
+        weather_data["cached"] = False
+        weather_data["fetched_at"] = datetime.now(timezone.utc).isoformat()
+        weather_cache[cache_key] = weather_data
+        weather_cache_updated[cache_key] = datetime.now(
+            timezone.utc).timestamp()
+        return weather_data
+
     params = {
         "latitude": latitude,
         "longitude": longitude,
@@ -408,18 +431,109 @@ async def get_weather(latitude: float = -17.8252, longitude: float = 31.0335):
         "timezone": "auto",
         "forecast_days": 3,
     }
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0)) as client:
-            response = await client.get("https://api.open-meteo.com/v1/forecast", params=params)
+    timeout = httpx.Timeout(10.0, connect=5.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        try:
+            response = await client.get(
+                "https://api.open-meteo.com/v1/forecast", params=params)
             response.raise_for_status()
-        weather_data = response.json()
-        weather_cache["latest"] = weather_data
-        return weather_data
-    except (httpx.HTTPError, ValueError) as error:
-        print(f"Weather provider request failed: {error}")
-        if weather_cache.get("latest"):
-            return weather_cache["latest"]
-        return {"available": False, "message": "Live weather is temporarily unavailable"}
+            weather_data = response.json()
+            if not weather_data.get("current") or not weather_data.get("daily"):
+                raise ValueError(
+                    "Open-Meteo response did not include current and daily weather")
+            weather_data["source"] = "Open-Meteo"
+            return cache_result(weather_data)
+        except (httpx.HTTPError, ValueError, AttributeError) as error:
+            print(f"Open-Meteo request failed: {error}")
+
+        try:
+            response = await client.get(
+                "https://api.met.no/weatherapi/locationforecast/2.0/compact",
+                params={"lat": latitude, "lon": longitude},
+                headers={
+                    "User-Agent": "LeafyGardenApp/1.0 (https://leafyzw.vercel.app)"},
+            )
+            response.raise_for_status()
+            weather_data = _normalize_metno_weather(response.json())
+            return cache_result(weather_data)
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
+            print(f"MET Norway request failed: {error}")
+
+    if cached_weather and cache_age < WEATHER_MAX_STALE_SECONDS:
+        return {**cached_weather, "cached": True}
+    return {"available": False, "message": "Live weather is temporarily unavailable"}
+
+
+def _metno_weather_code(symbol: str) -> int:
+    normalized = symbol.lower().replace("_", "")
+    for marker, code in (
+        ("thunder", 95), ("heavysnow", 75), ("snow", 73),
+        ("sleet", 66), ("heavyrainshowers", 82), ("rainshowers", 81),
+        ("lightrainshowers", 80), ("heavyrain", 65), ("rain", 63),
+        ("fog", 45), ("partlycloudy", 2), ("cloudy", 3),
+        ("fair", 1), ("clearsky", 0),
+    ):
+        if marker in normalized:
+            return code
+    return 3
+
+
+def _normalize_metno_weather(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Adapt MET Norway's global forecast into the Open-Meteo shape the PWA uses."""
+    timeseries = payload["properties"]["timeseries"]
+    if not timeseries:
+        raise ValueError("MET Norway returned an empty forecast")
+
+    def interval_data(entry: Dict[str, Any]) -> Dict[str, Any]:
+        data = entry.get("data", {})
+        return data.get("next_1_hours") or data.get("next_6_hours") or data.get("next_12_hours") or {}
+
+    current_entry = timeseries[0]
+    instant = current_entry["data"]["instant"]["details"]
+    current_summary = interval_data(current_entry).get("summary", {})
+    current_details = interval_data(current_entry).get("details", {})
+
+    days: Dict[str, list[Dict[str, Any]]] = {}
+    for entry in timeseries:
+        day = entry["time"][:10]
+        days.setdefault(day, []).append(entry)
+    daily_entries = list(days.items())[:3]
+    daily_codes: list[int] = []
+    daily_highs: list[float | None] = []
+    daily_lows: list[float | None] = []
+    for _, entries in daily_entries:
+        temperatures = [
+            item["data"]["instant"]["details"].get("air_temperature")
+            for item in entries
+        ]
+        temperatures = [value for value in temperatures if value is not None]
+        daily_highs.append(max(temperatures) if temperatures else None)
+        daily_lows.append(min(temperatures) if temperatures else None)
+        first_summary = interval_data(entries[0]).get("summary", {})
+        daily_codes.append(_metno_weather_code(
+            first_summary.get("symbol_code", "")))
+
+    symbol = current_summary.get("symbol_code", "")
+    return {
+        "latitude": payload["geometry"]["coordinates"][1],
+        "longitude": payload["geometry"]["coordinates"][0],
+        "timezone": "UTC",
+        "source": "MET Norway",
+        "current": {
+            "temperature_2m": instant["air_temperature"],
+            "relative_humidity_2m": instant.get("relative_humidity", 0),
+            "precipitation": current_details.get("precipitation_amount", 0),
+            "weather_code": _metno_weather_code(symbol),
+            "wind_speed_10m": round(instant.get("wind_speed", 0) * 3.6, 1),
+            "is_day": 0 if "night" in symbol else 1,
+        },
+        "daily": {
+            "weather_code": daily_codes,
+            "temperature_2m_max": daily_highs,
+            "temperature_2m_min": daily_lows,
+            "precipitation_probability_max": [None] * len(daily_entries),
+        },
+    }
 
 
 @app.post("/api/chat")
@@ -477,14 +591,16 @@ async def chat_with_ai(payload: ChatRequest, request: Request):
 
 @app.get("/api/herbs/search")
 async def search_herbs(q: str = "", limit: int = 8):
-    """Return no local catalog results; image identification remains available."""
-    return {"success": True, "data": []}
+    """Search the bundled gardening profiles and global plant taxonomy."""
+    return {"success": True, "data": await search_catalog_herbs(q, limit)}
 
 
 @app.get("/api/herbs/{scientific_name:path}")
 async def get_herb_details(scientific_name: str):
-    raise HTTPException(
-        status_code=404, detail="Herb catalog is not configured")
+    herb = await find_herb_async(scientific_name)
+    if not herb:
+        raise HTTPException(status_code=404, detail="Herb not found")
+    return {"success": True, "data": herb}
 
 
 @app.get("/api/herb-prices")
@@ -755,19 +871,22 @@ async def health_check():
 
 @app.get("/herbs")
 async def get_all_herbs():
-    """Return an empty list because this service has no bundled herb catalog."""
-    return []
-
-
-@app.get("/herbs/{herb_id}")
-async def get_herb_by_id(herb_id: int):
-    raise HTTPException(
-        status_code=404, detail="Herb catalog is not configured")
+    """Return the deployable starter herb catalog."""
+    return all_herbs()
 
 
 @app.get("/herbs/search")
 async def search_herbs_by_name(q: str = ""):
-    return {"results": [], "count": 0}
+    results = await search_catalog_herbs(q)
+    return {"results": results, "count": len(results)}
+
+
+@app.get("/herbs/{herb_id}")
+async def get_herb_by_id(herb_id: str):
+    herb = await find_herb_async(herb_id)
+    if not herb:
+        raise HTTPException(status_code=404, detail="Herb not found")
+    return herb
 
 
 @app.post("/herbs/identify")
@@ -777,9 +896,18 @@ async def identify_herb_endpoint(file: UploadFile = File(...)):
 
 
 @app.get("/herbs/{herb_id}/details")
-async def get_herb_details_by_id(herb_id: int):
-    raise HTTPException(
-        status_code=404, detail="Herb catalog is not configured")
+async def get_herb_details_by_id(herb_id: str):
+    herb = await find_herb_async(herb_id)
+    if not herb:
+        raise HTTPException(status_code=404, detail="Herb not found")
+    return {
+        **herb,
+        "growing_conditions": {
+            "sunlight": herb["sunlight"],
+            "watering": herb["watering"],
+            "soil": herb["soil"],
+        },
+    }
 
 # ==================== STARTUP ====================
 

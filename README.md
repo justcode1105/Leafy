@@ -102,8 +102,10 @@ cd backend2 && npm start
 
 - FastAPI stores garden and profile data in memory, so those values reset when
   the process restarts.
-- The FastAPI service does not bundle a local herb catalog. Plant image
-  identification uses PlantNet with Gemini vision as a fallback.
+- Garden search combines curated African and Western herb profiles with the
+  global iNaturalist plant taxonomy API; the PWA keeps an offline subset.
+  Remote taxonomy records do not claim unverified medicinal or growing
+  properties. Open-Meteo weather requests fall back to MET Norway.
 - Price results are only returned from configured public retailer pages. Set
   `PRICE_SOURCES_JSON` or the retailer URL variables in `backend/.env`.
 - The Node analysis endpoints requiring history or profile data expect a

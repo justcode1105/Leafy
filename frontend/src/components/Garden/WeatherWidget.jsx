@@ -4,6 +4,7 @@ import './WeatherWidget.css';
 // Harare, Zimbabwe — used only if the browser can't/won't share a location.
 const FALLBACK_LOCATION = { latitude: -17.8252, longitude: 31.0335, label: 'Harare' };
 const WEATHER_API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://leafy-4.onrender.com' : '');
+const WEATHER_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 // WMO weather codes -> icon, label, and whether the code means "wet"
 const WEATHER_CODES = {
@@ -56,7 +57,12 @@ export default function WeatherWidget({ onWeatherChange }) {
 
     const cachedWeather = () => {
       try {
-        return JSON.parse(localStorage.getItem('leafy_weather') || 'null');
+        const cached = JSON.parse(localStorage.getItem('leafy_weather') || 'null');
+        if (!cached?.savedAt || Date.now() - cached.savedAt > WEATHER_CACHE_MAX_AGE_MS) {
+          localStorage.removeItem('leafy_weather');
+          return null;
+        }
+        return cached;
       } catch {
         return null;
       }
@@ -89,9 +95,10 @@ export default function WeatherWidget({ onWeatherChange }) {
         };
 
         setWeather(parsed);
-        setLocationLabel(label);
+        const provider = data.source || 'Weather provider';
+        setLocationLabel(`${label} · ${data.cached ? 'cached' : provider}`);
         setStatus('ready');
-        localStorage.setItem('leafy_weather', JSON.stringify({ weather: parsed, label }));
+        localStorage.setItem('leafy_weather', JSON.stringify({ weather: parsed, label: `${label} · ${provider}`, savedAt: Date.now() }));
         onWeatherChange?.(parsed);
       } catch (err) {
         if (!cancelled) {

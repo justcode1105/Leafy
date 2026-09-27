@@ -1,8 +1,20 @@
 import { useEffect, useState } from 'react';
 import { t } from '../../i18n';
 import { createDefaultGarden, getGardenName } from '../../utils/gardenDefaults';
+import { searchOfflineHerbs } from '../../services/offlineData';
 
 const HERB_API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://leafy-4.onrender.com' : '');
+
+const toGardenHerb = (herb, index) => ({
+  ...herb,
+  id: herb.id || `offline-herb-${index}`,
+  scientific_name: herb.scientific_name || herb.scientificName || '',
+  growth_duration_days_min: herb.growth_duration_days_min || 60,
+  growth_duration_days_max: herb.growth_duration_days_max || herb.maturityDays || 90,
+  maturityDays: herb.maturityDays || herb.growth_duration_days_max || 90,
+  watering: herb.watering || herb.growingConditions?.watering || 'Every 3 days',
+  interval: herb.interval || 3,
+});
 
 export default function GardenSetupScreen({ gardenState, updateGarden, setCurrentScreen, setupMode = 'garden', language = 'en' }) {
   const plantOnly = setupMode === 'plant';
@@ -45,15 +57,17 @@ export default function GardenSetupScreen({ gardenState, updateGarden, setCurren
         });
         if (!response.ok) throw new Error('Herb search failed');
         const payload = await response.json();
-        setResults(payload.data || []);
+        const serverResults = payload.data || [];
+        const offlineResults = searchOfflineHerbs(query).map(toGardenHerb);
+        setResults(serverResults.length ? serverResults : offlineResults);
         setSearchStatus('ready');
       } catch (error) {
         if (error.name !== 'AbortError') {
-          setResults([]);
-          setSearchStatus('error');
+          setResults(searchOfflineHerbs(query).map(toGardenHerb));
+          setSearchStatus('ready');
         }
       }
-    }, 180);
+    }, 450);
 
     return () => {
       clearTimeout(timer);
@@ -301,6 +315,11 @@ export default function GardenSetupScreen({ gardenState, updateGarden, setCurren
             <div style={{ minWidth: 0 }}>
               <strong style={{ fontSize: '1rem' }}>{herb.name}</strong><br />
               <small style={{ color: '#555' }}>{herb.scientific_name}</small>
+              {herb.source === 'iNaturalist plant taxonomy' && herb.source_url ? (
+                <small style={{ display: 'block', marginTop: '3px' }}>
+                  Taxonomy from <a href={herb.source_url} target="_blank" rel="noreferrer">iNaturalist</a>; verify cultivation and safety locally.
+                </small>
+              ) : null}
               <div style={{ marginTop: '6px', color: '#475569', fontSize: '0.8rem' }}>
                 <div>Fully grown: {herb.growth_duration_days_min && herb.growth_duration_days_max
                   ? `${herb.growth_duration_days_min}-${herb.growth_duration_days_max} days`
