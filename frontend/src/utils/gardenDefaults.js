@@ -1,6 +1,6 @@
 export const DEFAULT_GARDEN_CONFIG = {
-  ground: { rows: 5, cols: 4 },
-  wall: { rows: 4, cols: 2 }
+  ground: { rows: 3, cols: 2 },
+  wall: { rows: 3, cols: 2 }
 };
 
 export function getGardenName(index = 0, plotType = 'ground') {

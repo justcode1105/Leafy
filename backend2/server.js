@@ -3,7 +3,10 @@ const cors = require('cors');
 const express = require('express');
 const multer = require('multer');
 const { requireUser } = require('./src/authMiddleware');
+const { requireGoogleUser } = require('./src/googleAuthMiddleware');
 const { getAnalysisHistory, saveAnalysisHistory } = require('./src/historyService');
+const { getTriviaLeaderboard, submitTriviaAnswer } = require('./src/triviaLeaderboard');
+const triviaQuestions = require('../shared/triviaQuestions.json');
 const { buildGeminiPrompt, buildOfflineExplanation, getPrimaryDetection } = require('./src/detection');
 const { callGemini, callRoboflowWorkflow } = require('./src/providers');
 
@@ -92,6 +95,31 @@ app.get('/api/history', requireUser, async (request, response) => {
 	} catch (error) {
 		console.error(error);
 		return response.status(500).json({ error: 'Could not load analysis history' });
+	}
+});
+
+app.get('/api/trivia/leaderboard', requireGoogleUser, async (request, response) => {
+	try {
+		return response.json(await getTriviaLeaderboard(request.triviaUser));
+	} catch (error) {
+		console.error('Trivia leaderboard error:', error);
+		return response.status(503).json({ error: 'Weekly leaderboard is temporarily unavailable' });
+	}
+});
+
+app.post('/api/trivia/answer', requireGoogleUser, async (request, response) => {
+	const question = triviaQuestions.find((item) => item.id === request.body?.questionId);
+	const selectedOption = request.body?.selectedOption;
+	if (!question || typeof selectedOption !== 'string' || !question.options.includes(selectedOption)) {
+		return response.status(400).json({ error: 'Choose a valid answer for a trivia question' });
+	}
+
+	try {
+		const result = await submitTriviaAnswer(request.triviaUser, question, selectedOption);
+		return response.json(result);
+	} catch (error) {
+		console.error('Trivia answer error:', error);
+		return response.status(503).json({ error: 'Your answer could not be synced right now' });
 	}
 });
 

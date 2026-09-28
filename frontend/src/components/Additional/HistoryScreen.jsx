@@ -21,11 +21,11 @@ export default function HistoryScreen({ setCurrentScreen, setResultData, languag
 
   return (
     <div style={{ padding: '20px', maxWidth: '600px', margin: '0 auto', fontFamily: 'sans-serif', background: 'var(--bg-color)', color: 'var(--text-main)', minHeight: '100vh' }}>
-      <button 
+      <button className="app-back-button"
         onClick={() => setCurrentScreen('main')} 
         style={{ marginBottom: '20px', padding: '10px 15px', cursor: 'pointer', background: 'var(--card-bg)', color: 'var(--text-main)', border: '1px solid var(--border-color)', borderRadius: '8px' }}
       >
-        ← {t('back_to_home', language)}
+         {t('back_to_home', language)}
       </button>
 
       <h2 style={{ color: 'var(--text-main)' }}>{t('garden_scan_history', language)}</h2>

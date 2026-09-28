@@ -25,7 +25,7 @@ export default function Game({ setCurrentScreen }) {
         </p>
       </div>
 
-      <button className="back-home-btn" onClick={() => setCurrentScreen('main')} style={{
+      <button className="back-home-btn app-back-button" onClick={() => setCurrentScreen('main')} style={{
           width: '100%',
           marginTop: '20px',
           padding: '16px',

@@ -5,7 +5,7 @@ export default function HerbPricesScreen({ setCurrentScreen, language = 'en' }) 
   return (
     <main className="herb-prices-screen">
       <header className="herb-prices-header">
-        <button type="button" className="prices-back-button" onClick={() => setCurrentScreen('main')}>{t('back_to_home', language)}</button>
+        <button type="button" className="prices-back-button app-back-button" onClick={() => setCurrentScreen('main')}>{t('back_to_home', language)}</button>
         <span className="prices-eyebrow">{t('coming_soon', language)}</span>
         <h1>{t('herb_prices', language)}</h1>
         <p>{t('live_prices_note', language)}</p>
@@ -16,7 +16,7 @@ export default function HerbPricesScreen({ setCurrentScreen, language = 'en' }) 
         <p>
           {t('prices_under_construction', language)}
         </p>
-        <button type="button" className="prices-back-button" onClick={() => setCurrentScreen('main')}>{t('return_home', language)}</button>
+        <button type="button" className="prices-back-button app-back-button" onClick={() => setCurrentScreen('main')}>{t('return_home', language)}</button>
       </section>
     </main>
   );

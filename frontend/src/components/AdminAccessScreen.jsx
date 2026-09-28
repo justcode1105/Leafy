@@ -33,7 +33,7 @@ export default function AdminAccessScreen({ setCurrentScreen, language = 'en' })
   return (
     <div className="admin-access-screen">
       <div className="admin-access-card">
-        <button className="back-button" type="button" onClick={() => setCurrentScreen('settings')}>
+        <button className="back-button app-back-button" type="button" onClick={() => setCurrentScreen('settings')}>
           Back
         </button>
 

@@ -1,0 +1,170 @@
+[
+  {
+    "id": "plant-basics-roots-01",
+    "question": "Which plant part mainly absorbs water and minerals from the soil?",
+    "options": ["Roots", "Flowers", "Fruits", "Buds"],
+    "answer": "Roots"
+  },
+  {
+    "id": "plant-basics-stomata-02",
+    "question": "What are the tiny leaf openings that exchange gases with the air called?",
+    "options": ["Stomata", "Petals", "Nodes", "Pollen"],
+    "answer": "Stomata"
+  },
+  {
+    "id": "plant-basics-xylem-03",
+    "question": "Which tissue carries most water from roots toward the rest of a plant?",
+    "options": ["Xylem", "Phloem", "Pollen", "Cortex"],
+    "answer": "Xylem"
+  },
+  {
+    "id": "plant-basics-phloem-04",
+    "question": "Which plant tissue transports sugars made in the leaves?",
+    "options": ["Phloem", "Xylem", "Stomata", "Epidermis"],
+    "answer": "Phloem"
+  },
+  {
+    "id": "plant-basics-pollination-05",
+    "question": "What is the transfer of pollen to a flower's stigma called?",
+    "options": ["Pollination", "Germination", "Transpiration", "Photosynthesis"],
+    "answer": "Pollination"
+  },
+  {
+    "id": "plant-basics-germination-06",
+    "question": "What is the process called when a seed begins to grow into a seedling?",
+    "options": ["Germination", "Pollination", "Pruning", "Dormancy"],
+    "answer": "Germination"
+  },
+  {
+    "id": "plant-basics-chlorophyll-07",
+    "question": "Which pigment helps plants capture light and usually makes leaves look green?",
+    "options": ["Chlorophyll", "Keratin", "Melanin", "Hemoglobin"],
+    "answer": "Chlorophyll"
+  },
+  {
+    "id": "plant-basics-fruit-08",
+    "question": "In most flowering plants, which flower structure develops into the fruit?",
+    "options": ["Ovary", "Anther", "Petal", "Sepal"],
+    "answer": "Ovary"
+  },
+  {
+    "id": "plant-basics-seed-coat-09",
+    "question": "What is the main role of a seed coat?",
+    "options": ["Protect the seed inside", "Make food from sunlight", "Absorb pollen", "Anchor the adult plant"],
+    "answer": "Protect the seed inside"
+  },
+  {
+    "id": "plant-basics-transpiration-10",
+    "question": "What is the release of water vapour from a plant's leaves called?",
+    "options": ["Transpiration", "Pollination", "Germination", "Fermentation"],
+    "answer": "Transpiration"
+  },
+  {
+    "id": "plant-basics-phototropism-11",
+    "question": "What is a plant's growth response toward light called?",
+    "options": ["Phototropism", "Pollination", "Dormancy", "Decomposition"],
+    "answer": "Phototropism"
+  },
+  {
+    "id": "plant-basics-mycorrhiza-12",
+    "question": "What is the name for a close association between many plant roots and helpful fungi?",
+    "options": ["Mycorrhiza", "Lichen", "Rhizome", "Stoma"],
+    "answer": "Mycorrhiza"
+  },
+  {
+    "id": "plant-basics-legumes-13",
+    "question": "Which organisms help many legumes gain usable nitrogen in root nodules?",
+    "options": ["Rhizobia bacteria", "Earthworms", "Mosses", "Butterflies"],
+    "answer": "Rhizobia bacteria"
+  },
+  {
+    "id": "plant-basics-succulent-14",
+    "question": "What useful adaptation do many succulents have for dry conditions?",
+    "options": ["They store water in fleshy tissues", "They grow without any water", "They absorb water through flowers only", "They turn sand into water"],
+    "answer": "They store water in fleshy tissues"
+  },
+  {
+    "id": "southern-africa-mopane-15",
+    "question": "The mopane worm is the caterpillar of a moth whose larvae feed mainly on which tree?",
+    "options": ["Mopane", "Baobab", "Jacaranda", "Pine"],
+    "answer": "Mopane"
+  },
+  {
+    "id": "southern-africa-marula-16",
+    "question": "Which part of the marula fruit is a traditional source of edible oil?",
+    "options": ["The kernels inside the hard stone", "The flower petals", "The leaves", "The bark"],
+    "answer": "The kernels inside the hard stone"
+  },
+  {
+    "id": "southern-africa-rooibos-17",
+    "question": "Rooibos, a South African tea plant, is naturally native to which region?",
+    "options": ["The Cederberg region", "The Okavango Delta", "The Congo Basin", "The Serengeti"],
+    "answer": "The Cederberg region"
+  },
+  {
+    "id": "plant-basics-pollen-18",
+    "question": "Which part of a flower commonly produces pollen?",
+    "options": ["Anther", "Stigma", "Ovary", "Sepal"],
+    "answer": "Anther"
+  },
+  {
+    "id": "plant-basics-deciduous-19",
+    "question": "What does it mean when a tree is deciduous?",
+    "options": ["It sheds its leaves during part of the year", "It never produces seeds", "It grows only underwater", "It keeps every leaf forever"],
+    "answer": "It sheds its leaves during part of the year"
+  },
+  {
+    "id": "plant-basics-ferns-20",
+    "question": "How do ferns commonly reproduce instead of making flowers and seeds?",
+    "options": ["By spores", "By cones", "By fruits", "By bulbs only"],
+    "answer": "By spores"
+  },
+  {
+    "id": "plant-basics-moss-21",
+    "question": "What do mosses use to anchor themselves instead of true roots?",
+    "options": ["Rhizoids", "Petals", "Stolons", "Pollen tubes"],
+    "answer": "Rhizoids"
+  },
+  {
+    "id": "plant-basics-petals-22",
+    "question": "What is one common role of brightly coloured petals?",
+    "options": ["Attract pollinators", "Carry water from the roots", "Protect the seed coat", "Absorb minerals from soil"],
+    "answer": "Attract pollinators"
+  },
+  {
+    "id": "plant-basics-seed-dispersal-23",
+    "question": "How can animals help a plant spread its seeds?",
+    "options": ["By carrying or depositing seeds in new places", "By turning leaves into roots", "By making all seeds germinate at once", "By stopping fruits from forming"],
+    "answer": "By carrying or depositing seeds in new places"
+  },
+  {
+    "id": "plant-basics-photosynthesis-24",
+    "question": "What is the main process plants use to turn light energy into chemical energy?",
+    "options": ["Photosynthesis", "Respiration", "Pollination", "Transpiration"],
+    "answer": "Photosynthesis"
+  },
+  {
+    "id": "plant-basics-root-anchor-25",
+    "question": "Besides absorbing water and minerals, what is another major job of roots?",
+    "options": ["Anchoring the plant in the soil", "Producing most flower pollen", "Attracting insects with petals", "Making fruit from leaves"],
+    "answer": "Anchoring the plant in the soil"
+  },
+  {
+    "id": "plant-basics-pollinators-26",
+    "question": "Which animal is a common pollinator for many flowering plants?",
+    "options": ["Bee", "Earthworm", "Frog", "Snail"],
+    "answer": "Bee"
+  },
+  {
+    "id": "plant-basics-evergreen-27",
+    "question": "What does 'evergreen' usually mean when describing a plant?",
+    "options": ["It keeps foliage throughout the year", "It only grows in winter", "Its leaves are always green in colour", "It never replaces old leaves"],
+    "answer": "It keeps foliage throughout the year"
+  },
+  {
+    "id": "plant-basics-leaf-28",
+    "question": "Which plant organ is usually the main site of photosynthesis?",
+    "options": ["Leaf", "Root cap", "Seed coat", "Flower stalk"],
+    "answer": "Leaf"
+  }
+]

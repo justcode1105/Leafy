@@ -93,7 +93,7 @@ export default function FirstUseTutorial({ setCurrentScreen }) {
 
         <div className="tutorial-actions">
           {stepIndex > 0 && (
-            <button type="button" className="tutorial-back" onClick={() => setStepIndex((current) => current - 1)}>
+            <button type="button" className="tutorial-back app-back-button" onClick={() => setStepIndex((current) => current - 1)}>
               Back
             </button>
           )}

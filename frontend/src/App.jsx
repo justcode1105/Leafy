@@ -10,6 +10,7 @@ import AboutScreen from './components/SettingsTab/About';
 import AssistanceScreen from './components/SettingsTab/Assistance';
 import HistoryScreen from './components/Additional/HistoryScreen';
 import TriviaScreen from './components/Additional/TriviaScreen';
+import TriviaLeaderboardScreen from './components/Additional/TriviaLeaderboardScreen';
 import SplashLoading from './components/Additional/SplashLoading';
 import GardenSetupScreen from './components/Garden/GardenSetupScreen';
 import GardenDashboard from './components/Garden/GardenDashboard';
@@ -670,6 +671,9 @@ if (currentScreen === 'results_panel') {
     }
     if (currentScreen === 'trivia') {
       return <TriviaScreen setCurrentScreen={setCurrentScreen} language={language} />;
+    }
+    if (currentScreen === 'trivia_leaderboard') {
+      return <TriviaLeaderboardScreen setCurrentScreen={setCurrentScreen} />;
     }
     if (currentScreen === 'result') {
       return <ResultScreen 

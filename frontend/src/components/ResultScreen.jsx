@@ -37,7 +37,7 @@ export default function ResultScreen({ resultData, herbImage, setCurrentScreen, 
 
   return (
     <div className="result-container" style={{ padding: '20px', maxWidth: '600px', margin: '0 auto', fontFamily: 'sans-serif', background: 'var(--bg-color)', color: 'var(--text-main)', minHeight: '100vh' }}>
-      <button 
+      <button className="app-back-button"
         onClick={() => setCurrentScreen('main')} 
         style={{ marginBottom: '20px', padding: '10px 15px', cursor: 'pointer', background: 'var(--card-bg)', border: '1px solid var(--border-color)', borderRadius: '6px', color: 'var(--text-main)' }}
       >

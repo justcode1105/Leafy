@@ -229,10 +229,6 @@ function Garden3DView({ plants = [], isVertical = false, weather = null }) {
           <span className="garden-3d-label">3D Garden</span>
           <h3>{isVertical ? 'Wall planter preview' : 'Ground bed preview'}</h3>
         </div>
-        <div className="garden-3d-badges">
-          <span className="garden-3d-badge">Offline-ready</span>
-          <span className="garden-3d-badge">{stats.sunlight}</span>
-        </div>
       </div>
 
       <div ref={mountRef} className="garden-3d-canvas" />

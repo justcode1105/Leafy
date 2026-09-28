@@ -183,7 +183,7 @@ export default function GardenInsightsScreen({ gardenState, userName, userAvatar
                 <span>{t('hello', language)}, {displayName}</span>
               </div>
             </div>
-            <button type="button" className="home-back-button" onClick={() => setCurrentScreen('main')}>{t('back_to_home', language)}</button>
+            <button type="button" className="home-back-button app-back-button" onClick={() => setCurrentScreen('main')}>{t('back_to_home', language)}</button>
           </div>
 
           <div className="insights-status-bar">

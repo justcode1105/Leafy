@@ -17,7 +17,7 @@ export default function AssistanceScreen({ userName, setCurrentScreen, language 
 
   return (
     <div className="assistance-screen">
-      <button onClick={() => setCurrentScreen('settings')}>{t('back', language)}</button>
+      <button className="app-back-button" onClick={() => setCurrentScreen('settings')}>{t('back', language)}</button>
       <h2>{t('request_assistance', language)}</h2>
       <form onSubmit={handleSubmit}>
         <textarea 

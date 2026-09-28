@@ -46,7 +46,7 @@ export default function DiseaseScreen({
 
   return (
     <div className="disease-screen">    {/* ← added wrapper class */}
-      <button className="back-home-btn" onClick={() => setCurrentScreen('garden_dashboard')}>
+      <button className="back-home-btn app-back-button" onClick={() => setCurrentScreen('garden_dashboard')}>
         {t('garden_home', language)}
       </button>
 

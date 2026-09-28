@@ -26,8 +26,8 @@ export default function GardenSetupScreen({ gardenState, updateGarden, setCurren
 
   const [gardenName, setGardenName] = useState(activeGarden.name || getGardenName(activeIndex, activeGarden.plotType || 'ground'));
   const [plotType, setPlotType] = useState(activeGarden.plotType || 'ground');
-  const [rows, setRows] = useState(Number(activeGarden.rows) || 5);
-  const [cols, setCols] = useState(Number(activeGarden.cols) || 4);
+  const [rows, setRows] = useState(Number(activeGarden.rows) || 3);
+  const [cols, setCols] = useState(Number(activeGarden.cols) || 2);
   const [growingMethod, setGrowingMethod] = useState(activeGarden.growingMethod || 'chemical');
   const [fertilizerNote, setFertilizerNote] = useState(activeGarden.fertilizerNote || '');
   const [manureNote, setManureNote] = useState(activeGarden.manureNote || '');
@@ -196,7 +196,7 @@ export default function GardenSetupScreen({ gardenState, updateGarden, setCurren
 
   return (
     <div style={{ width: '100%', boxSizing: 'border-box', padding: '20px', maxWidth: '560px', margin: '0 auto' }}>
-      <button 
+      <button className="app-back-button"
         onClick={() => setCurrentScreen(plantOnly ? 'garden_dashboard' : 'main')} 
         style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #ddd', background: '#fff', cursor: 'pointer', marginBottom: '16px' }}
       >

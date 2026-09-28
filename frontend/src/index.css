@@ -56,6 +56,13 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+.app-back-button {
+  position: static !important;
+  z-index: auto;
+  width: auto !important;
+  margin: 0 0 16px !important;
+}
+
 .maintenance-notice {
   position: fixed;
   top: 14px;

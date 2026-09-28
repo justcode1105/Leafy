@@ -102,7 +102,7 @@ export function ResultsPanel({
 
   return (
     <div className="results-panel">
-      <button className="back-to-garden-button" type="button" onClick={onBackToGarden}>
+      <button className="back-to-garden-button app-back-button" type="button" onClick={onBackToGarden}>
         {t('back_to_garden', language)}
       </button>
 

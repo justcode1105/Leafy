@@ -129,7 +129,7 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
     <div className="ai-chatbot-screen">
       <div className="ai-chatbot-shell">
         <header className="ai-chatbot-header">
-          <button className="back-button" type="button" onClick={() => setCurrentScreen('main')}>
+          <button className="back-button app-back-button" type="button" onClick={() => setCurrentScreen('main')}>
             {backLabel}
           </button>
         </header>

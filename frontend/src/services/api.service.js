@@ -5,7 +5,8 @@ const hostname = window.location.hostname;
 const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
 
 // ---- Determine base URLs ----
-const NODE_API_URL = (import.meta.env.VITE_NODE_API_URL || 'https://leafy-t80i.onrender.com').replace(/\/+$/, '');
+const defaultNodeApiUrl = import.meta.env.DEV ? 'http://localhost:5000' : 'https://leafy-t80i.onrender.com';
+export const NODE_API_URL = (import.meta.env.VITE_NODE_API_URL || defaultNodeApiUrl).replace(/\/+$/, '');
 let FASTAPI_API_URL;
 
 if (import.meta.env.PROD) {
@@ -25,22 +26,32 @@ console.log(`FastAPI URL: ${FASTAPI_API_URL}`);
 
 // ---- Shared helper functions ----
 const handleResponse = async (response) => {
-  if (!response.ok) {
-    let errorMessage = `HTTP ${response.status}`;
+  const body = await response.text();
+  const contentType = response.headers.get('content-type') || '';
+  let payload;
+  let parsedJson = false;
+
+  if (body && contentType.includes('application/json')) {
     try {
-      const error = await response.json();
-      errorMessage = error.message || error.detail || errorMessage;
-    } catch (e) {
-      const text = await response.text();
-      if (text) errorMessage = text;
+      payload = JSON.parse(body);
+      parsedJson = true;
+    } catch (error) {
+      payload = undefined;
     }
+  }
+
+  if (!response.ok) {
+    const missingRoute = body.match(/Cannot\s+(GET|POST|PUT|PATCH|DELETE)\s+([^\s<]+)/i);
+    const errorMessage = payload?.message
+      || payload?.detail
+      || (missingRoute ? `${missingRoute[1]} ${missingRoute[2]} is not available on the API server. Deploy the latest backend2 service.` : '')
+      || body
+      || `HTTP ${response.status}`;
     throw new Error(errorMessage);
   }
-  const contentType = response.headers.get('content-type');
-  if (contentType && contentType.includes('application/json')) {
-    return response.json();
-  }
-  return response.text();
+
+  if (contentType.includes('application/json')) return parsedJson ? payload : (body || null);
+  return body;
 };
 
 const getAuthToken = () => localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
@@ -232,6 +243,11 @@ export const UserAPI = {
 export const TriviaAPI = {
   getTrivia: () => fastClient.get('/trivia'),
   getDailyTrivia: () => fastClient.get('/trivia/daily')
+};
+
+export const TriviaLeaderboardAPI = {
+  get: () => nodeClient.get('/api/trivia/leaderboard'),
+  submitAnswer: (answer) => nodeClient.post('/api/trivia/answer', answer)
 };
 
 // ==================== DEFAULT EXPORT ====================

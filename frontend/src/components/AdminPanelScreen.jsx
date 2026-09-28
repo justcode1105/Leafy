@@ -248,7 +248,7 @@ export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) 
   return (
     <div className="admin-panel-screen">
       <div className="admin-panel-header">
-        <button type="button" className="back-button" onClick={() => setCurrentScreen('settings')}>
+        <button type="button" className="back-button app-back-button" onClick={() => setCurrentScreen('settings')}>
           Back
         </button>
         <div>

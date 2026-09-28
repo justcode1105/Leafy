@@ -19,6 +19,8 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
   const [weather, setWeather] = useState(null);
   const [snapshotPrompt, setSnapshotPrompt] = useState(null);
   const [activeNotePlantIndex, setActiveNotePlantIndex] = useState(null);
+  const [mobileOptionsPlantIndex, setMobileOptionsPlantIndex] = useState(null);
+  const [mobileActionFeedback, setMobileActionFeedback] = useState('');
   const [newNoteText, setNewNoteText] = useState('');
   const [plantSearchQuery, setPlantSearchQuery] = useState('');
   const [currentTime, setCurrentTime] = useState(() => Date.now());
@@ -33,6 +35,17 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
     const refreshTimer = setInterval(() => setCurrentTime(Date.now()), 60 * 1000);
     return () => clearInterval(refreshTimer);
   }, []);
+
+  useEffect(() => {
+    if (mobileOptionsPlantIndex === null) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileOptionsPlantIndex]);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,7 +144,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
   const activeGarden = gardens[activeGardenIndex] || gardens[0];
   const safePlants = activeGarden?.plants || [];
   const gridRows = Number(activeGarden?.rows) || 3;
-  const gridCols = Number(activeGarden?.cols) || 3;
+  const gridCols = Number(activeGarden?.cols) || 2;
   const isVertical = activeGarden?.plotType === 'wall';
 
   const handleWeatherChange = useCallback((data) => setWeather(data), []);
@@ -200,6 +213,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
 
     updateActiveGarden({ ...activeGarden, plants });
     setSnapshotPrompt(null);
+    setMobileActionFeedback(t('water_logged', language));
   };
 
   const handleWater = (index, event) => {
@@ -313,6 +327,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
     
     const updatedPlants = normalizedPlants.filter((_, i) => i !== index);
     updateActiveGarden({ ...activeGarden, plants: updatedPlants });
+    setMobileActionFeedback(t('harvest_logged', language));
   };
 
   const handleLogMaintenance = (index, type, event) => {
@@ -340,6 +355,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
     }
 
     updateActiveGarden({ ...activeGarden, plants });
+    setMobileActionFeedback(t('weed_logged', language));
   };
 
   const openPhotoPrompt = (index) => {
@@ -370,7 +386,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
   return (
     <div className={`garden-dashboard-container ${isVertical ? 'layout-vertical-wall' : 'layout-horizontal-ground'}`}>
       <header className="dashboard-header">
-        <button type="button" className="back-home-btn" onClick={() => setCurrentScreen('main')}>{t('garden_home', language)}</button>
+        <button type="button" className="back-home-btn app-back-button" onClick={() => setCurrentScreen('main')}>{t('garden_home', language)}</button>
         <h2>{isVertical ? t('wall_planter', language) : t('ground_bed', language)}</h2>
         <div className="dashboard-header-actions">
           <button type="button" className="add-plant-btn" onClick={() => {
@@ -620,6 +636,57 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
                     setCurrentScreen('disease_module');
                   }}>{t('diagnose', language)}</button>
                 </div>
+
+                <button
+                  type="button"
+                  className="mobile-options-toggle"
+                  aria-expanded={mobileOptionsPlantIndex === plantIndex}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setMobileActionFeedback('');
+                    setMobileOptionsPlantIndex(plantIndex);
+                  }}
+                >
+                  {t('options', language)}
+                </button>
+
+                {mobileOptionsPlantIndex === plantIndex && (
+                  <div className="mobile-options-dialog" role="presentation" onClick={() => setMobileOptionsPlantIndex(null)}>
+                    <div className="mobile-options-panel" role="dialog" aria-modal="true" aria-labelledby={`plant-options-${plantIndex}`} onClick={(event) => event.stopPropagation()}>
+                      <div className="mobile-options-header">
+                        <div>
+                          <span>{t('options', language)}</span>
+                          <h3 id={`plant-options-${plantIndex}`}>{plant.name || 'Herb'}</h3>
+                        </div>
+                        <button type="button" className="mobile-options-close" onClick={() => setMobileOptionsPlantIndex(null)} aria-label={t('close', language)}>&times;</button>
+                      </div>
+                      {mobileActionFeedback && (
+                        <div className="mobile-action-feedback" role="status">{mobileActionFeedback}</div>
+                      )}
+                      <div className="mobile-dialog-actions">
+                        <div className="plot-actions">
+                          {isReady ? (
+                            <button type="button" className="action-btn harvest" onClick={(e) => handleHarvestPlant(plantIndex, e)}>{t('harvest', language)}</button>
+                          ) : (
+                            <>
+                              <button type="button" className="action-btn water" onClick={(e) => handleWater(plantIndex, e)}>
+                                {rainExpected ? t('skip', language) : t('water', language)}
+                              </button>
+                              <button type="button" className="action-btn weed" onClick={(e) => handleLogMaintenance(plantIndex, 'weed', e)}>{t('weed', language)}</button>
+                            </>
+                          )}
+                          <button type="button" className="action-btn note" onClick={(e) => { e.stopPropagation(); setActiveNotePlantIndex(plantIndex); setMobileOptionsPlantIndex(null); }}>{t('notes', language)}</button>
+                          <button type="button" className="action-btn disease" onClick={(e) => {
+                            e.stopPropagation();
+                            setMobileOptionsPlantIndex(null);
+                            setActivePlantIndex(plantIndex);
+                            setCurrentScreen('disease_module');
+                          }}>{t('diagnose', language)}</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

@@ -10,7 +10,7 @@ export default function Garden3DPage({ gardenState, setCurrentScreen, language =
     : [];
 
   const activeGardenIndex = Number(gardenState?.activeGardenIndex ?? 0);
-  const activeGarden = gardens[activeGardenIndex] || gardens[0] || { name: 'Garden', plants: [], rows: 3, cols: 3, plotType: 'ground' };
+  const activeGarden = gardens[activeGardenIndex] || gardens[0] || { name: 'Garden', plants: [], rows: 3, cols: 2, plotType: 'ground' };
   const visiblePlants = Array.isArray(activeGarden?.plants) ? activeGarden.plants : [];
 
   const plotPlants = visiblePlants.map((plant, index) => {
@@ -28,7 +28,7 @@ export default function Garden3DPage({ gardenState, setCurrentScreen, language =
   return (
     <div className="garden-3d-page">
       <header className="garden-3d-page-header">
-        <button type="button" className="garden-page-nav-btn" onClick={() => setCurrentScreen('garden_dashboard')}>
+        <button type="button" className="garden-page-nav-btn app-back-button" onClick={() => setCurrentScreen('garden_dashboard')}>
           {t('back_to_garden', language)}
         </button>
         <div className="garden-3d-page-title">

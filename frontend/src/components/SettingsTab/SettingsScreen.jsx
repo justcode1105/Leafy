@@ -52,7 +52,7 @@ export default function SettingsScreen({ userName, userAvatar, setUserAvatar, se
 
   return (
     <div className="settings-screen">
-      <button className="back-button" onClick={() => setCurrentScreen('main')}>{t('back', language)}</button>
+      <button className="back-button app-back-button" onClick={() => setCurrentScreen('main')}>{t('back', language)}</button>
       <h2>{t('settings', language)}</h2>
 
       <section className="profile-section">

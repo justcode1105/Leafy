@@ -3,7 +3,7 @@ import './SettingsInfo.css';
 export default function AboutScreen({ setCurrentScreen }) {
   return (
     <div className="about-screen">
-      <button onClick={() => setCurrentScreen('settings')}>Back</button>
+      <button className="app-back-button" onClick={() => setCurrentScreen('settings')}>Back</button>
 
       <div className="about-panel">
         <div className="about-badge">Leafy</div>
