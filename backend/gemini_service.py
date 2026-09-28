@@ -21,36 +21,65 @@ async def generate_with_gemini(prompt: str, access_token: str | None = None) -> 
     model_name = _get_gemini_model()
 
     if not access_token:
-        return (
-            "AI guidance is unavailable right now because no Gemini credentials are configured. "
-            "Please sign in or try again later."
+        raise HTTPException(
+            status_code=401,
+            detail="Sign in with Google to use the garden assistant.",
         )
 
     headers = {'Content-Type': 'application/json',
                'Authorization': f'Bearer {access_token}'}
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
-        response = await client.post(
-            f'https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent',
-            headers=headers,
-            json={
-                'contents': [
-                    {'parts': [{'text': prompt}]}
-                ]
-            },
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            response = await client.post(
+                f'https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent',
+                headers=headers,
+                json={
+                    'contents': [
+                        {'parts': [{'text': prompt}]}
+                    ]
+                },
+            )
+    except httpx.TimeoutException as error:
+        raise HTTPException(
+            status_code=504,
+            detail="The garden assistant timed out. Please try again.",
+        ) from error
+    except httpx.RequestError as error:
+        raise HTTPException(
+            status_code=503,
+            detail="The garden assistant is temporarily unreachable. Please try again.",
+        ) from error
+
+    if response.status_code in (401, 403):
+        raise HTTPException(
+            status_code=401,
+            detail="Your Google AI session expired. Refresh your sign-in and try again.",
+        )
+    if response.status_code == 429:
+        raise HTTPException(
+            status_code=503,
+            detail="The garden assistant is busy. Please try again shortly.",
         )
     if response.status_code >= 400:
-        return (
-            "AI guidance is temporarily unavailable. Please try again in a moment or use the "
-            "offline herb information."
+        raise HTTPException(
+            status_code=502,
+            detail="The garden assistant could not complete that request. Please try again.",
         )
 
-    payload = response.json()
+    try:
+        payload = response.json()
+    except ValueError as error:
+        raise HTTPException(
+            status_code=502,
+            detail="The garden assistant returned an unreadable response. Please try again.",
+        ) from error
+
     candidates = payload.get('candidates') or []
     if not candidates:
-        return (
-            "AI guidance is temporarily unavailable. Please try again in a moment or use the "
-            "offline herb information."
+        raise HTTPException(
+            status_code=502,
+            detail="The garden assistant did not return a reply. Please try again.",
         )
 
     text = ''
@@ -58,9 +87,9 @@ async def generate_with_gemini(prompt: str, access_token: str | None = None) -> 
         if 'text' in part:
             text += part['text']
     if not text:
-        return (
-            "AI guidance is temporarily unavailable. Please try again in a moment or use the "
-            "offline herb information."
+        raise HTTPException(
+            status_code=502,
+            detail="The garden assistant returned an empty reply. Please try again.",
         )
     return text
 

@@ -574,17 +574,14 @@ async def chat_with_ai(payload: ChatRequest, request: Request):
     try:
         reply = await generate_with_gemini(prompt, access_token=access_token)
         return {"success": True, "reply": reply}
+    except HTTPException:
+        raise
     except Exception as exc:
-        error_text = str(exc)
-        fallback = (
-            "I’m currently having trouble reaching the garden assistant. "
-            "Please try again in a moment or ask a simpler question."
-        )
-        if "429" in error_text or "ResourceExhausted" in error_text:
-            fallback = (
-                "The garden assistant is temporarily busy. Please try again in a little while."
-            )
-        return {"success": False, "reply": fallback}
+        print(f"Garden assistant request failed: {exc}")
+        raise HTTPException(
+            status_code=503,
+            detail="The garden assistant is temporarily unavailable. Please try again.",
+        ) from exc
 
 # ==================== HERB ENDPOINTS ====================
 

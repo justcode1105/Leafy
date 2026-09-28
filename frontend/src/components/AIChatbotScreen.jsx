@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import './styles/AIChatbotScreen.css';
 import API_CONFIG from '../config/api.config';
+import { readGoogleAuthState, refreshGoogleAccessToken } from '../services/googleAuthService';
 import { t } from '../i18n';
 
 const initialMessages = [
@@ -66,23 +67,38 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
     setIsLoading(true);
 
     try {
-      const accessToken = localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
-      const response = await fetch(`${API_CONFIG.baseURL}/api/chat`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
-        },
-        body: JSON.stringify({
-          message: trimmed,
-          language,
-          userName
-        })
-      });
+      const requestChat = async (accessToken) => {
+        const response = await fetch(`${API_CONFIG.baseURL}/api/chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+          },
+          body: JSON.stringify({
+            message: trimmed,
+            language,
+            userName
+          })
+        });
+        const payload = await response.json().catch(() => ({}));
+        return { response, payload };
+      };
 
-      const payload = await response.json();
+      let auth = readGoogleAuthState();
+      let accessToken = auth.accessToken || localStorage.getItem('leafy_auth_token') || '';
+      let { response, payload } = await requestChat(accessToken);
+
+      if (response.status === 401 && auth.refreshToken) {
+        try {
+          accessToken = await refreshGoogleAccessToken();
+          ({ response, payload } = await requestChat(accessToken));
+        } catch (refreshError) {
+          throw new Error('Your Google sign-in has expired. Please sign in again to use the garden assistant.');
+        }
+      }
+
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.reply || payload?.detail || 'Unable to reach the AI assistant.');
+        throw new Error(payload?.detail || payload?.reply || 'Unable to reach the AI assistant.');
       }
 
       const botReply = {
@@ -97,7 +113,7 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
       setMessages((prev) => [...prev, {
         id: crypto.randomUUID?.() ?? `err-${Date.now()}`,
         sender: 'bot',
-        text: errorLabel
+        text: err.message || errorLabel
       }]);
     } finally {
       setIsLoading(false);

@@ -3,7 +3,10 @@ import io
 import httpx
 import pytest
 from PIL import Image
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
+import main
 from gemini_service import fetch_herb_info, generate_with_gemini
 from ml_service import predict_herb_from_image
 
@@ -57,10 +60,61 @@ async def test_generate_with_gemini_requires_oauth_token(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", lambda *args,
                         **kwargs: FakeAsyncClient())
 
-    result = await generate_with_gemini("Identify this plant")
+    with pytest.raises(HTTPException) as error:
+        await generate_with_gemini("Identify this plant")
 
-    assert result == "AI guidance is unavailable right now because no Gemini credentials are configured. Please sign in or try again later."
+    assert error.value.status_code == 401
+    assert "Sign in with Google" in error.value.detail
     assert captured["called"] is False
+
+
+@pytest.mark.asyncio
+async def test_generate_with_gemini_reports_expired_access_token(monkeypatch):
+    class FakeResponse:
+        status_code = 401
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            return FakeResponse()
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda *args,
+                        **kwargs: FakeAsyncClient())
+
+    with pytest.raises(HTTPException) as error:
+        await generate_with_gemini("Give garden advice", "expired-token")
+
+    assert error.value.status_code == 401
+    assert "session expired" in error.value.detail
+
+
+def test_chat_route_preserves_auth_failure_and_cors(monkeypatch):
+    async def reject_expired_token(prompt, access_token=None):
+        raise HTTPException(
+            status_code=401, detail="Google AI session expired")
+
+    monkeypatch.setattr(main, "generate_with_gemini", reject_expired_token)
+    client = TestClient(main.app)
+    response = client.post(
+        "/api/chat",
+        headers={
+            "Origin": "https://leafyzw.vercel.app",
+            "Authorization": "Bearer expired-token",
+        },
+        json={"message": "How do I water basil?", "language": "en"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Google AI session expired"
+    assert response.headers["access-control-allow-origin"] == "https://leafyzw.vercel.app"
 
 
 @pytest.mark.asyncio
