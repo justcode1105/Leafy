@@ -20,9 +20,6 @@ const DEFAULT_SLIDES = [
 ];
 
 const DEFAULT_AVATARS = [
-  { id: 'methembe', name: 'Methembe', image: '/avatars/methembe.svg' },
-  { id: 'anele', name: 'Anele', image: '/avatars/anele.svg' },
-  { id: 'gladson', name: 'Gladson', image: '/avatars/gladson.svg' },
   { id: 'felix', name: 'Felix', image: '/avatars/felix.svg' },
   { id: 'luna', name: 'Luna', image: '/avatars/luna.svg' },
   { id: 'max', name: 'Max', image: '/avatars/max.svg' },
