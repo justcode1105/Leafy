@@ -27,6 +27,9 @@ const DEFAULT_AVATARS = [
   { id: 'milo', name: 'Milo', image: '/avatars/milo.svg' },
   { id: 'ivy', name: 'Ivy', image: '/avatars/ivy.svg' },
   { id: 'leo', name: 'Leo', image: '/avatars/leo.svg' },
+  { id: 'methembe', name: 'Methembe', image: '/avatars/methembe.svg' },
+  { id: 'anele', name: 'Anele', image: '/avatars/anele.svg' },
+  { id: 'gladson', name: 'Gladson', image: '/avatars/gladson.svg' },
   { id: 'nova', name: 'Nova', image: '/avatars/nova.svg' }
 ];
 
