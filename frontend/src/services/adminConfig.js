@@ -23,9 +23,9 @@ const DEFAULT_AVATARS = [
   { id: 'felix', name: 'Felix', image: '/avatars/felix.svg' },
   { id: 'luna', name: 'Luna', image: '/avatars/luna.svg' },
   { id: 'max', name: 'Max', image: '/avatars/max.svg' },
-  { id: 'zoe', name: 'Zoe', image: '/avatars/zoe.svg' },
-  { id: 'milo', name: 'Milo', image: '/avatars/milo.svg' },
-  { id: 'nova', name: 'Nova', image: '/avatars/nova.svg' }
+  { id: 'anele', name: 'Anele', image: '/avatars/zoe.svg' },
+  { id: 'methembe', name: 'Methembe', image: '/avatars/milo.svg' },
+  { id: 'gladson', name: 'Gladson', image: '/avatars/nova.svg' }
 ];
 
 export const DEFAULT_ADMIN_PASSWORD = 'vF3GAGOwexwQDmUqogD4wWfxEvFcZuKw';
