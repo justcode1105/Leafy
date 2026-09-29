@@ -25,9 +25,9 @@ export const firebaseConfigurationError = missingFirebaseValues.length
   ? `Missing Firebase client configuration: ${missingFirebaseValues.join(', ')}`
   : ''
 
-export const firebaseAuth: Auth | null = firebaseConfigurationError
-  ? null
-  : getAuth(initializeApp(firebaseConfig))
+export const firebaseApp = firebaseConfigurationError ? null : initializeApp(firebaseConfig)
+
+export const firebaseAuth: Auth | null = firebaseApp ? getAuth(firebaseApp) : null
 
 export const googleProvider = new GoogleAuthProvider()
 googleProvider.addScope('https://www.googleapis.com/auth/generative-language.retriever')

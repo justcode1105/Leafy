@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import './AdminAccessScreen.css';
-import { isAdminPasswordValid } from '../services/adminConfig';
+import { authenticateAdminPassword, clearAdminSessionToken } from '../services/adminAuth';
 
 const isMobileAdminBlocked = () => {
   if (typeof window === 'undefined') return false;
@@ -10,6 +10,7 @@ const isMobileAdminBlocked = () => {
 export default function AdminAccessScreen({ setCurrentScreen, language = 'en' }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [isUnlocking, setIsUnlocking] = useState(false);
 
   useEffect(() => {
     if (isMobileAdminBlocked()) {
@@ -17,17 +18,23 @@ export default function AdminAccessScreen({ setCurrentScreen, language = 'en' })
     }
   }, [setCurrentScreen]);
 
-  const handleUnlock = () => {
+  const handleUnlock = async () => {
     if (isMobileAdminBlocked()) {
       setCurrentScreen('settings');
       return;
     }
 
-    if (isAdminPasswordValid(password)) {
+    setIsUnlocking(true);
+    setError('');
+    clearAdminSessionToken();
+    try {
+      await authenticateAdminPassword(password);
       setCurrentScreen('admin_panel');
-      return;
+    } catch (authError) {
+      setError(authError.message || 'Admin login failed.');
+    } finally {
+      setIsUnlocking(false);
     }
-    setError('Incorrect admin password.');
   };
 
   return (
@@ -52,7 +59,9 @@ export default function AdminAccessScreen({ setCurrentScreen, language = 'en' })
               />
             </label>
 
-            <button type="button" className="primary-button" onClick={handleUnlock}>Unlock admin</button>
+            <button type="button" className="primary-button" onClick={handleUnlock} disabled={isUnlocking}>
+              {isUnlocking ? 'Checking…' : 'Unlock admin'}
+            </button>
             {error && <p className="admin-error">{error}</p>}
           </>
         ) : (

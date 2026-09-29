@@ -254,6 +254,7 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
                 <img src={diseaseDetectionIcon} alt="Disease detection" className="quick-action-icon" />
                 <span className="quick-action-label">{t('disease_detection', language)}</span>
               </button>
+
             </div>
           </div>
         </div>

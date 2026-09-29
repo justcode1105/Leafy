@@ -24,28 +24,30 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png', 'farm-pwa-icon.svg'],
       devOptions: {
         enabled: false,
         type: 'module'
       },
       manifest: {
         id: '/',
-        name: 'Leafy - Herb Identifier & Garden Manager',
-        short_name: 'Leafy',
-        description: 'Identify herbs, manage your garden, and track growth offline-ready',
+        name: 'Leafy Farm & Garden',
+        short_name: 'Leafy Farm',
+        description: 'Offline farm, greenhouse and garden records for growers.',
+        lang: 'en',
+        dir: 'ltr',
         theme_color: '#2c5e3b',
         background_color: '#ffffff',
         display: 'standalone',
         display_override: ['standalone', 'browser'],
         start_url: '/',
         scope: '/',
-        orientation: 'portrait',
+        orientation: 'any',
         categories: ['productivity', 'health', 'lifestyle'],
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          { src: '/farm-pwa-icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }
         ]
       },
       workbox: {
@@ -57,39 +59,11 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//, /^\/fastapi\//, /^\/_/, /^\/\./],
         runtimeCaching: [
           {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*$/i,
-            handler: 'StaleWhileRevalidate',
-            options: {
-              cacheName: 'google-fonts-stylesheets',
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 30 }
-            }
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*$/i,
+            urlPattern: ({ url }) =>
+              url.origin === self.location.origin && /\.(?:png|jpg|jpeg|webp|svg|gif)$/i.test(url.pathname),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'google-fonts-webfonts',
-              expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 30 },
-              cacheableResponse: { statuses: [0, 200] }
-            }
-          },
-          {
-            urlPattern: ({ url }) =>
-              url.origin === self.location.origin &&
-              (url.pathname.startsWith('/api/') || url.pathname.startsWith('/fastapi/')),
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'leafy-api-cache',
-              expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 },
-              networkTimeoutSeconds: 10
-            }
-          },
-          {
-            urlPattern: ({ url }) =>
-              /^https?:\/\/.+\.(?:png|jpg|jpeg|webp|svg|gif)/i.test(url.href),
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'leafy-image-cache',
+              cacheName: 'leafy-farm-images-v1',
               expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 14 },
               cacheableResponse: { statuses: [0, 200] }
             }

@@ -1,3 +1,5 @@
+import { calculateCareHealth, getWateringStatus, getWeedingStatus } from './plantCare.js';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function positiveNumber(value) {
@@ -37,16 +39,27 @@ export function calculatePlantGrowth(plant, now = Date.now()) {
   }
 
   const ageDays = Math.max(0, (now - plantedAt) / DAY_MS);
-  const daysRemainingMinimum = duration.minimumDays ? Math.max(0, duration.minimumDays - ageDays) : null;
-  const daysRemainingMaximum = Math.max(0, duration.maximumDays - ageDays);
-  const progress = Math.min(100, (ageDays / duration.maximumDays) * 100);
+  const health = calculateCareHealth(plant, now);
+  const biologicalProgress = Math.min(100, (ageDays / duration.maximumDays) * 100);
+  const watering = getWateringStatus(plant, now);
+  const weeding = getWeedingStatus(plant, now);
+  const overdueWaterDays = watering.hasData && watering.daysSinceWatered !== null
+    ? Math.max(0, watering.daysSinceWatered - watering.intervalDays)
+    : 0;
+  const overdueWeedingDays = weeding.hasData && weeding.daysSinceWeeded !== null
+    ? Math.max(0, weeding.daysSinceWeeded - weeding.intervalDays)
+    : 0;
+  const setback = ((overdueWaterDays * 50) + (overdueWeedingDays * 100)) / duration.maximumDays;
+  const progress = Math.max(0, Math.min(100, biologicalProgress * (health / 100) - setback));
+  const daysRemainingMinimum = duration.minimumDays ? Math.max(0, duration.minimumDays * (1 - progress / 100)) : null;
+  const daysRemainingMaximum = Math.max(0, duration.maximumDays * (1 - progress / 100));
 
   return {
     progress,
     ageDays,
     daysRemainingMinimum,
     daysRemainingMaximum,
-    ready: ageDays >= duration.maximumDays,
+    ready: progress >= 100,
     duration,
     hasData: true,
     status: 'ready'

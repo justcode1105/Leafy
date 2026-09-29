@@ -1,5 +1,6 @@
 import API_CONFIG from '../config/api.config';
 import { normalizeAdminConfig } from './adminConfig';
+import { getAdminSessionToken } from './adminAuth';
 
 const getConfigUrl = () => `${API_CONFIG.baseURL}/api/admin/config`;
 const getConfigStreamUrl = () => `${API_CONFIG.baseURL}/api/admin/config/stream`;
@@ -14,12 +15,17 @@ export const fetchGlobalAdminConfig = async () => {
   return normalizeAdminConfig(await response.json());
 };
 
-export const saveGlobalAdminConfig = async (config, adminPassword) => {
+export const saveGlobalAdminConfig = async (config) => {
+  const adminToken = getAdminSessionToken();
+  if (!adminToken) {
+    throw new Error('Admin session is missing. Unlock the admin panel again.');
+  }
+
   const response = await fetch(getConfigUrl(), {
     method: 'PUT',
     headers: {
       ...API_CONFIG.headers,
-      'x-admin-password': adminPassword
+      'x-admin-token': adminToken
     },
     body: JSON.stringify(config)
   });

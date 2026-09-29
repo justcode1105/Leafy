@@ -116,6 +116,7 @@ export default function GardenSetupScreen({ gardenState, updateGarden, setCurren
           col: nextSlot.col,
           datePlanted: new Date().getTime(),
           lastWatered: new Date().getTime(),
+          lastWeeded: new Date().getTime(),
           lastPhotoDate: null,
           photoKeys: [],
           healthScore: 100,

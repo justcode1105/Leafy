@@ -22,7 +22,7 @@ export function getDaysSince(timestamp, now = Date.now()) {
 
 export function getWateringStatus(plant, now = Date.now()) {
   const intervalDays = getWateringIntervalDays(plant);
-  const daysSinceWatered = getDaysSince(plant?.lastWatered, now);
+  const daysSinceWatered = getDaysSince(plant?.lastWatered ?? plant?.datePlanted, now);
 
   if (!intervalDays || daysSinceWatered === null) {
     return {
@@ -45,6 +45,23 @@ export function getWateringStatus(plant, now = Date.now()) {
   };
 }
 
+export function getWeedingStatus(plant, now = Date.now()) {
+  const intervalDays = positiveNumber(plant?.weedingIntervalDays ?? plant?.weedIntervalDays) || 7;
+  const daysSinceWeeded = getDaysSince(plant?.lastWeeded ?? plant?.datePlanted, now);
+
+  if (daysSinceWeeded === null) {
+    return { intervalDays, daysSinceWeeded, due: false, daysUntilDue: null, hasData: false };
+  }
+
+  return {
+    intervalDays,
+    daysSinceWeeded,
+    due: daysSinceWeeded >= intervalDays,
+    daysUntilDue: Math.max(0, intervalDays - daysSinceWeeded),
+    hasData: true
+  };
+}
+
 export function getSnapshotStatus(plant, now = Date.now()) {
   const intervalDays = positiveNumber(plant?.progressSnapshotIntervalDays);
   const daysSinceSnapshot = getDaysSince(plant?.lastPhotoDate, now);
@@ -61,29 +78,40 @@ export function getSnapshotStatus(plant, now = Date.now()) {
   };
 }
 
-export function calculatePlantHealth(plant, weather, now = Date.now()) {
+export function calculateCareHealth(plant, now = Date.now()) {
   const storedHealthValue = Number(plant?.healthScore);
   const baseHealth = Number.isFinite(storedHealthValue)
     ? Math.min(100, Math.max(0, storedHealthValue))
-    : 0;
+    : (plant?.datePlanted || plant?.lastWatered || plant?.lastWeeded ? 100 : 0);
 
-  if (!baseHealth && !plant?.healthScore && !plant?.statusFlags?.length && !plant?.lastWatered && !plant?.datePlanted) {
+  if (!baseHealth && !plant?.healthScore && !plant?.statusFlags?.length && !plant?.lastWatered && !plant?.lastWeeded && !plant?.datePlanted) {
     return 0;
   }
 
   const watering = getWateringStatus(plant, now);
+  const weeding = getWeedingStatus(plant, now);
   const flags = Array.isArray(plant?.statusFlags) ? plant.statusFlags : [];
-  const growth = Number(plant?.growthScore ?? plant?.progress ?? 0);
   let health = baseHealth;
 
-  if (watering.hasData && watering.daysSinceWatered !== null) {
-    if (watering.daysSinceWatered > watering.intervalDays) {
-      const overdueRatio = Math.min(1, (watering.daysSinceWatered - watering.intervalDays) / watering.intervalDays);
-      health -= overdueRatio * 30;
-    } else if (watering.daysSinceWatered >= watering.intervalDays * 0.75) {
-      health -= 8;
-    }
+  if (watering.hasData && watering.due) {
+    const overdueIntervals = watering.daysSinceWatered / watering.intervalDays - 0.75;
+    health -= overdueIntervals * 16;
   }
+
+  if (weeding.hasData && weeding.due) {
+    const overdueIntervals = weeding.daysSinceWeeded / weeding.intervalDays - 0.75;
+    health -= overdueIntervals * 9;
+  }
+
+  if (flags.includes('disease')) health -= 25;
+  if (flags.includes('rot')) health -= 40;
+  if (flags.includes('thirsty')) health -= 12;
+
+  return Math.round(Math.max(0, Math.min(100, health)));
+}
+
+export function calculatePlantHealth(plant, weather, now = Date.now()) {
+  let health = calculateCareHealth(plant, now);
 
   if (weather) {
     const humidity = Number(weather.humidity);
@@ -100,13 +128,6 @@ export function calculatePlantHealth(plant, weather, now = Date.now()) {
       health += 3;
     }
   }
-
-  if (Number.isFinite(growth) && growth > 70) {
-    health += 6;
-  }
-
-  if (flags.includes('disease') || flags.includes('rot')) health -= 25;
-  if (flags.includes('thirsty')) health -= 12;
 
   return Math.round(Math.max(0, Math.min(100, health)));
 }

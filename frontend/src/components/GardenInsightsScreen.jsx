@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import logo1 from '../assets/logo.png';
 import { calculatePlantGrowth, formatGrowthTimeLeft } from '../utils/plantGrowth';
-import { formatWateringStatus, getWateringStatus } from '../utils/plantCare';
+import { calculatePlantHealth, formatWateringStatus, getWateringStatus } from '../utils/plantCare';
 import { t } from '../i18n';
 import './styles/GardenInsightsScreen.css';
 
@@ -29,10 +29,7 @@ export default function GardenInsightsScreen({ gardenState, userName, userAvatar
     ? Math.round(validGrowthPlants.reduce((total, item) => total + item.growth.progress, 0) / validGrowthPlants.length)
     : 0;
   const averageHealth = plants.length
-    ? Math.round(plants.reduce((total, plant) => {
-        const healthScore = Number(plant.healthScore);
-        return total + (Number.isFinite(healthScore) ? Math.min(100, Math.max(0, healthScore)) : 0);
-      }, 0) / plants.length)
+    ? Math.round(plants.reduce((total, plant) => total + calculatePlantHealth(plant, null, now), 0) / plants.length)
     : 0;
   const nextHarvest = validGrowthPlants
     .filter(({ growth }) => growth.hasData && !growth.ready)

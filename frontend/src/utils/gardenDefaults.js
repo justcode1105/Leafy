@@ -23,11 +23,14 @@ export function createDefaultGarden(overrides = {}, index = 0) {
     plotType,
     rows: Number(overrides.rows) || config.rows,
     cols: Number(overrides.cols) || config.cols,
+    areaM2: Number(overrides.areaM2) > 0 ? Number(overrides.areaM2) : '',
     growingMethod: overrides.growingMethod || 'chemical',
     fertilizerNote: overrides.fertilizerNote || '',
     manureNote: overrides.manureNote || '',
     nutrientRenewalDays: Number(overrides.nutrientRenewalDays) > 0 ? Number(overrides.nutrientRenewalDays) : '',
     lastNutrientApplication: overrides.lastNutrientApplication || '',
+    lastSoilMoisture: overrides.lastSoilMoisture || null,
+    yieldRecords: Array.isArray(overrides.yieldRecords) ? overrides.yieldRecords : [],
     plants: Array.isArray(overrides.plants) ? overrides.plants : []
   };
 }

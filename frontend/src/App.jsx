@@ -36,6 +36,8 @@ import { enqueueSyncItem, readSyncQueue } from './services/offlineSyncQueue';
 import { loadGardenState, saveGardenState, loadGardenHistory, saveGardenHistory } from './services/gardenStorage';
 import { createDefaultGardenState, createDefaultGarden, getGardenName } from './utils/gardenDefaults';
 import { readGoogleAuthState, readExplorationTrial, hasActiveExplorationTrial, refreshGoogleAccessToken } from './services/googleAuthService';
+import { ensureDailyTriviaQuestions } from './services/triviaProgress';
+import { listenForDailyTriviaNotifications, syncDailyTriviaNotificationRegistration } from './services/triviaNotifications';
 
 const getAppLanguage = () => {
   try {
@@ -136,6 +138,8 @@ export default function App() {
   const [resultData, setResultData] = useState(null);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [offlineNotice, setOfflineNotice] = useState('');
+  const [dailyTriviaNotice, setDailyTriviaNotice] = useState('');
+  const [applyPwaUpdate, setApplyPwaUpdate] = useState(null);
   const [maintenanceMode, setMaintenanceMode] = useState(() => getAdminConfig().maintenanceMode);
   const [maintenanceMessage, setMaintenanceMessage] = useState(() => getAdminConfig().maintenanceMessage);
   const [maintenanceUntil, setMaintenanceUntil] = useState(() => getAdminConfig().maintenanceUntil);
@@ -149,6 +153,12 @@ const [diseaseSections, setDiseaseSections] = useState(null);
 // History for ResultsPanel
 const [history, setHistory] = useState([]);
 const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+
+  useEffect(() => {
+    const handleUpdateAvailable = (event) => setApplyPwaUpdate(() => event.detail);
+    window.addEventListener('leafy-pwa-update', handleUpdateAvailable);
+    return () => window.removeEventListener('leafy-pwa-update', handleUpdateAvailable);
+  }, []);
   // Herb data hook
   const { identifyHerb, loading: herbLoading } = useHerbData();
 
@@ -283,6 +293,51 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   }, [currentScreen]);
 
   useEffect(() => {
+    const unsubscribeMessages = listenForDailyTriviaNotifications();
+    return () => unsubscribeMessages?.();
+  }, []);
+
+  useEffect(() => {
+    let midnightTimer;
+    const refreshDailyBank = () => { void ensureDailyTriviaQuestions(); };
+    const publishRetryTimer = window.setInterval(refreshDailyBank, 5 * 60 * 1000);
+    const scheduleMidnightRefresh = () => {
+      const now = new Date();
+      const nextUtcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) + 1000;
+      midnightTimer = window.setTimeout(() => {
+        refreshDailyBank();
+        scheduleMidnightRefresh();
+      }, Math.max(1000, nextUtcMidnight - Date.now()));
+    };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refreshDailyBank();
+    };
+    scheduleMidnightRefresh();
+    window.addEventListener('focus', refreshDailyBank);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearTimeout(midnightTimer);
+      window.clearInterval(publishRetryTimer);
+      window.removeEventListener('focus', refreshDailyBank);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, []);
+
+  useEffect(() => {
+    const announceNewQuestions = () => {
+      setDailyTriviaNotice('20 new Leafy trivia questions have been added for today.');
+    };
+    window.addEventListener('leafy-trivia-daily-available', announceNewQuestions);
+    if (currentScreen === 'main') {
+      void ensureDailyTriviaQuestions();
+      void syncDailyTriviaNotificationRegistration();
+    }
+    return () => {
+      window.removeEventListener('leafy-trivia-daily-available', announceNewQuestions);
+    };
+  }, [currentScreen]);
+
+  useEffect(() => {
     let cancelled = false;
 
     fetchGlobalAdminConfig()
@@ -336,6 +391,7 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
 
   // Load persisted user session so the PWA does not force sign-in on every launch.
   useEffect(() => {
+    const landingScreen = new URLSearchParams(window.location.search).get('screen') === 'trivia' ? 'trivia' : 'main';
     const timer = setTimeout(async () => {
       try {
         const { accessToken, refreshToken, username, avatar, user, expiresAt } = readGoogleAuthState();
@@ -349,7 +405,7 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
               const refreshedUser = readGoogleAuthState();
               setUserName(refreshedUser.username || cachedName || user?.name || 'Leafy Explorer');
               setUserAvatar(refreshedUser.avatar || cachedAvatar || 'felix');
-              setCurrentScreen('main');
+              setCurrentScreen(landingScreen);
               return;
             }
           } catch (error) {
@@ -360,14 +416,14 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
         if (accessToken && expiresAt > Date.now()) {
           setUserName(cachedName || user?.name || 'Leafy Explorer');
           setUserAvatar(cachedAvatar);
-          setCurrentScreen('main');
+          setCurrentScreen(landingScreen);
           return;
         }
 
         if (hasActiveExplorationTrial()) {
           setUserName(cachedName || user?.name || 'Leafy Explorer');
           setUserAvatar(cachedAvatar);
-          setCurrentScreen('main');
+          setCurrentScreen(landingScreen);
         } else {
           setUserAvatar(cachedAvatar);
           setCurrentScreen('onboarding');
@@ -759,6 +815,14 @@ if (currentScreen === 'results_panel') {
   return (
     <>
       <MaintenanceNotice enabled={maintenanceMode} message={maintenanceMessage} maintenanceUntil={maintenanceUntil} />
+      {applyPwaUpdate && <div className="farm-update-banner" role="status"><span>A Leafy update is ready.</span><button type="button" onClick={() => applyPwaUpdate(true)}>Reload to update</button><button type="button" aria-label="Dismiss update notice" onClick={() => setApplyPwaUpdate(null)}>×</button></div>}
+      {dailyTriviaNotice && (
+        <div role="status" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, padding: '10px 16px', background: 'var(--primary-green)', color: '#fff' }}>
+          <span>{dailyTriviaNotice}</span>
+          <button type="button" onClick={() => { setDailyTriviaNotice(''); setCurrentScreen('trivia'); }} style={{ border: 0, borderRadius: 8, padding: '7px 12px', cursor: 'pointer' }}>Play now</button>
+          <button type="button" aria-label="Dismiss new trivia notice" onClick={() => setDailyTriviaNotice('')} style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 20, cursor: 'pointer' }}>×</button>
+        </div>
+      )}
       {renderScreen()}
     </>
   );

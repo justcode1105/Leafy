@@ -4,7 +4,11 @@ import { t } from '../../i18n';
 import { TriviaLeaderboardAPI } from '../../services/api.service';
 import { readGoogleAuthState } from '../../services/googleAuthService';
 import {
+  DAILY_QUESTION_LIMIT,
+  ensureDailyTriviaQuestions,
+  getQuestionEnergy,
   getNextTriviaQuestion,
+  readCachedDailyTriviaQuestions,
   readTriviaProgress,
   recordTriviaAnswer,
   removePendingTriviaAnswer,
@@ -12,7 +16,10 @@ import {
 
 export default function TriviaScreen({ setCurrentScreen, language = 'en' }) {
   const [progress, setProgress] = useState(readTriviaProgress);
-  const [currentQuestion, setCurrentQuestion] = useState(getNextTriviaQuestion);
+  const [questions, setQuestions] = useState(readCachedDailyTriviaQuestions);
+  const [currentQuestion, setCurrentQuestion] = useState(null);
+  const [questionsLoading, setQuestionsLoading] = useState(true);
+  const [questionsUnavailable, setQuestionsUnavailable] = useState(false);
   const [selectedAnswer, setSelectedAnswer] = useState(null);
   const [isCorrect, setIsCorrect] = useState(null);
   const [answerCounted, setAnswerCounted] = useState(false);
@@ -21,6 +28,32 @@ export default function TriviaScreen({ setCurrentScreen, language = 'en' }) {
   const auth = readGoogleAuthState();
   const canSync = Boolean(auth.user && (auth.accessToken || auth.refreshToken));
   const accountId = auth.user?.email?.toLowerCase() || '';
+  const questionEnergy = getQuestionEnergy(progress);
+  const energyPercent = (questionEnergy / DAILY_QUESTION_LIMIT) * 100;
+
+  useEffect(() => {
+    let cancelled = false;
+    ensureDailyTriviaQuestions().then((dailyQuestions) => {
+      if (cancelled) return;
+      setQuestions(dailyQuestions);
+      setQuestionsUnavailable(!dailyQuestions);
+      setCurrentQuestion(dailyQuestions ? getNextTriviaQuestion(dailyQuestions) : null);
+      setProgress(readTriviaProgress());
+      setQuestionsLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleRetryQuestions = async () => {
+    setQuestionsLoading(true);
+    setQuestionsUnavailable(false);
+    const dailyQuestions = await ensureDailyTriviaQuestions();
+    setQuestions(dailyQuestions);
+    setQuestionsUnavailable(!dailyQuestions);
+    setCurrentQuestion(dailyQuestions ? getNextTriviaQuestion(dailyQuestions) : null);
+    setProgress(readTriviaProgress());
+    setQuestionsLoading(false);
+  };
 
   const syncPendingAnswers = useCallback(async () => {
     if (!canSync || !navigator.onLine) return;
@@ -78,7 +111,8 @@ export default function TriviaScreen({ setCurrentScreen, language = 'en' }) {
   };
 
   const handleNext = () => {
-    setCurrentQuestion(getNextTriviaQuestion());
+    setCurrentQuestion(getNextTriviaQuestion(questions || undefined));
+    setProgress(readTriviaProgress());
     setSelectedAnswer(null);
     setIsCorrect(null);
     setAnswerCounted(false);
@@ -92,22 +126,37 @@ export default function TriviaScreen({ setCurrentScreen, language = 'en' }) {
 
       <header className="trivia-header">
         <div>
-          <p className="trivia-eyebrow">Leafy learning challenge</p>
           <h1>{t('flora_trivia', language)}</h1>
-          <p className="trivia-subtitle">Fresh questions each round. One point for each correct answer.</p>
         </div>
         <div className="trivia-score-card" aria-live="polite">
           <span>This week</span><strong>{progress.points}</strong><small>points</small>
+        </div>
+        <div className="trivia-energy-panel" aria-live="polite" aria-label={`Question energy: ${questionEnergy} of ${DAILY_QUESTION_LIMIT} remaining`}>
+          <div className="trivia-energy-copy"><span>Question energy</span><strong>{questionEnergy}<small> / {DAILY_QUESTION_LIMIT}</small></strong></div>
+          <div className={`trivia-battery${energyPercent <= 25 ? ' is-low' : ''}`} role="img" aria-label={`${energyPercent}% battery`}>
+            <div className="trivia-battery-fill" style={{ width: `${energyPercent}%` }} />
+          </div>
+          <small className="trivia-energy-caption">remaining today</small>
         </div>
       </header>
 
       <section className="trivia-question-card" aria-labelledby="trivia-question">
         <div className="trivia-question-meta">
-          <span>Question</span><span>{progress.answeredQuestionIds.length} answered this week</span>
+          <span>Question</span><span>{progress.answeredTodayQuestionIds.length} answered today</span>
         </div>
-        <h2 id="trivia-question">{currentQuestion.question}</h2>
-        <div className="trivia-options">
-          {currentQuestion.options.map((option, index) => {
+        {questionsLoading ? (
+          <h2 id="trivia-question">Preparing today’s AI trivia…</h2>
+        ) : questionsUnavailable ? (
+          <div className="trivia-daily-complete" role="status">
+            <h2 id="trivia-question">Today’s questions are not available yet.</h2>
+            <p>The shared daily questions are published by Leafy’s server. Please try again shortly.</p>
+            <button className="trivia-next-button" type="button" onClick={() => void handleRetryQuestions()}>Check again</button>
+          </div>
+        ) : currentQuestion ? (
+          <>
+            <h2 id="trivia-question">{currentQuestion.question}</h2>
+            <div className="trivia-options">
+              {currentQuestion.options.map((option, index) => {
             const isAnswer = option === currentQuestion.answer;
             const resultClass = selectedAnswer === null ? '' : isAnswer ? ' is-correct' : option === selectedAnswer ? ' is-incorrect' : '';
             return (
@@ -122,14 +171,21 @@ export default function TriviaScreen({ setCurrentScreen, language = 'en' }) {
                 {option}
               </button>
             );
-          })}
-        </div>
+              })}
+            </div>
 
-        {selectedAnswer !== null && (
-          <div className={`trivia-feedback ${isCorrect ? 'is-correct' : 'is-incorrect'}`} role="status">
-            <p>{isCorrect ? t('correct', language) : `${t('incorrect', language)} ${currentQuestion.answer}`}</p>
-            {isCorrect && !answerCounted && <small>This question was already scored this week.</small>}
-            <button className="trivia-next-button" onClick={handleNext}>{t('next_question', language)}</button>
+            {selectedAnswer !== null && (
+              <div className={`trivia-feedback ${isCorrect ? 'is-correct' : 'is-incorrect'}`} role="status">
+                <p>{isCorrect ? t('correct', language) : `${t('incorrect', language)} ${currentQuestion.answer}`}</p>
+                {isCorrect && !answerCounted && <small>This question was already scored this week.</small>}
+                <button className="trivia-next-button" onClick={handleNext}>{t('next_question', language)}</button>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="trivia-daily-complete" role="status">
+            <h2 id="trivia-question">You’ve used today’s question energy.</h2>
+            <p>Come back tomorrow for 20 new AI-generated questions.</p>
           </div>
         )}
       </section>

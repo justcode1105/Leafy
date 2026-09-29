@@ -28,8 +28,11 @@ const DEFAULT_AVATARS = [
   { id: 'gladson', name: 'Gladson', image: '/avatars/nova.svg' }
 ];
 
-export const DEFAULT_ADMIN_PASSWORD = 'vF3GAGOwexwQDmUqogD4wWfxEvFcZuKw';
-export const ADMIN_PASSWORD_KEY = 'leafy_admin_password_v2';
+try {
+  localStorage.removeItem('leafy_admin_password_v2');
+} catch (error) {
+  // Ignore unavailable browser storage.
+}
 
 export const DEFAULT_ADMIN_CONFIG = {
   appName: 'Leafy',
@@ -113,27 +116,6 @@ export const normalizeAdminConfig = (config) => {
       : DEFAULT_ADMIN_CONFIG.avatars.map((avatar) => ({ ...avatar }))
   };
 };
-
-export const getAdminPassword = () => {
-  try {
-    return localStorage.getItem(ADMIN_PASSWORD_KEY) || DEFAULT_ADMIN_PASSWORD;
-  } catch (error) {
-    return DEFAULT_ADMIN_PASSWORD;
-  }
-};
-
-export const setAdminPassword = (value) => {
-  const safeValue = String(value || '').trim();
-  const nextPassword = safeValue || DEFAULT_ADMIN_PASSWORD;
-  try {
-    localStorage.setItem(ADMIN_PASSWORD_KEY, nextPassword);
-  } catch (error) {
-    console.warn('Could not save admin password:', error);
-  }
-  return nextPassword;
-};
-
-export const isAdminPasswordValid = (value) => String(value || '').trim() === getAdminPassword();
 
 export const getAdminConfig = () => {
   return normalizeAdminConfig(currentAdminConfig);

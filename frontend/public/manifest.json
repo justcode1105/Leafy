@@ -1,27 +1,20 @@
 {
   "id": "/",
   "short_name": "Leafy",
-  "name": "Leafy - Herb Identifier and Garden Manager",
-  "description": "Identify herbs, manage your garden, and track growth offline-ready",
-  "icons": [
-    {
-      "src": "/icon-192.png",
-      "type": "image/png",
-      "sizes": "192x192",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon-512.png",
-      "type": "image/png",
-      "sizes": "512x512",
-      "purpose": "any"
-    }
-  ],
+  "name": "Leafy Farm & Garden",
+  "description": "Offline farm, greenhouse and garden records for growers.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "browser"],
-  "orientation": "portrait",
+  "orientation": "any",
+  "lang": "en",
+  "dir": "ltr",
   "background_color": "#ffffff",
-  "theme_color": "#2c5e3b"
+  "theme_color": "#2c5e3b",
+  "icons": [
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/farm-pwa-icon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "maskable" }
+  ]
 }

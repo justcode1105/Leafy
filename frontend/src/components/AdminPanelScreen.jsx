@@ -6,11 +6,10 @@ import {
   resetAdminConfig,
   buildAvatarUrl,
   exportAdminConfig,
-  importAdminConfigFromFile,
-  getAdminPassword,
-  setAdminPassword
+  importAdminConfigFromFile
 } from '../services/adminConfig';
 import { fetchGlobalAdminConfig, saveGlobalAdminConfig } from '../services/globalAdminConfig';
+import { clearAdminSessionToken } from '../services/adminAuth';
 
 const createEmptySlide = () => ({
   id: `slide-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
@@ -27,7 +26,6 @@ const createEmptyAvatar = () => ({
 
 export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) {
   const [config, setConfig] = useState(() => getAdminConfig());
-  const [adminPassword, setAdminPasswordValue] = useState(getAdminPassword());
   const [passwordStatus, setPasswordStatus] = useState('');
   const [activeSection, setActiveSection] = useState('overview');
   const [serverStatus, setServerStatus] = useState('checking');
@@ -127,7 +125,7 @@ export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) 
   const saveChanges = async () => {
     setIsSaving(true);
     try {
-      const globalConfig = await saveGlobalAdminConfig(config, getAdminPassword());
+      const globalConfig = await saveGlobalAdminConfig(config);
       setConfig(saveAdminConfig(globalConfig));
       setServerStatus('online');
       window.dispatchEvent(new Event('leafy-admin-config-updated'));
@@ -156,12 +154,6 @@ export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) 
     setConfig(nextConfig);
   };
 
-  const handlePasswordChange = () => {
-    const nextPassword = setAdminPassword(adminPassword);
-    setAdminPasswordValue(nextPassword);
-    setPasswordStatus('Admin password updated.');
-  };
-
   const clearLocalData = async () => {
     const confirmed = window.confirm('Clear local Leafy data for this device? Global admin configuration will not be changed.');
     if (!confirmed) return;
@@ -172,7 +164,6 @@ export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) 
     localStorage.removeItem('leafy_theme');
     localStorage.removeItem('leafy_language');
 
-    setAdminPasswordValue(getAdminPassword());
     try {
       const globalConfig = await fetchGlobalAdminConfig();
       setConfig(saveAdminConfig(globalConfig));
@@ -235,7 +226,7 @@ export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) 
 
     try {
       const imported = await importAdminConfigFromFile(file);
-      const savedConfig = await saveGlobalAdminConfig(imported, getAdminPassword());
+      const savedConfig = await saveGlobalAdminConfig(imported);
       setConfig(saveAdminConfig(savedConfig));
       window.dispatchEvent(new Event('leafy-admin-config-updated'));
       setPasswordStatus('Imported configuration saved for all users.');
@@ -413,17 +404,9 @@ export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) 
 
           <section id="admin-security" className="admin-panel-card">
             <h3>Admin security</h3>
-            <label className="field-label">
-              Change admin password
-              <input
-                type="password"
-                value={adminPassword}
-                onChange={(event) => setAdminPasswordValue(event.target.value)}
-                placeholder="Set a new admin password"
-              />
-            </label>
+            <p className="admin-status-message">The admin password is managed globally by the backend <code>ADMIN_PASSWORD</code> environment variable. Change it in the server environment settings.</p>
             <div className="admin-actions-row">
-              <button type="button" className="primary-button" onClick={handlePasswordChange}>Save password</button>
+              <button type="button" className="secondary-button" onClick={() => { clearAdminSessionToken(); setCurrentScreen('settings'); }}>Lock admin panel</button>
             </div>
             {passwordStatus && <p className="admin-status-message">{passwordStatus}</p>}
           </section>

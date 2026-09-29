@@ -14,6 +14,25 @@ function getGrowthStage(progress, language = 'en') {
   return { key: 'seedling', label: t('seedling', language) };
 }
 
+function getOpenGardenSlots(garden) {
+  const rows = Number(garden?.rows) || 3;
+  const cols = Number(garden?.cols) || 2;
+  const occupied = new Set((garden?.plants || []).map((plant, index) => {
+    let row = Number(plant.row);
+    let col = Number(plant.col);
+    if (!Number.isFinite(row) || !Number.isFinite(col) || row < 0 || row >= rows || col < 0 || col >= cols) {
+      row = Math.floor(index / cols);
+      col = index % cols;
+    }
+    return `${row}:${col}`;
+  }));
+
+  return Array.from({ length: rows * cols }, (_, index) => ({
+    row: Math.floor(index / cols),
+    col: index % cols
+  })).filter(({ row, col }) => !occupied.has(`${row}:${col}`));
+}
+
 export default function GardenDashboard({ gardenState, updateGarden, setCurrentScreen, setActivePlantIndex, setGardenSetupMode, language = 'en' }) {
   const [activeTab, setActiveTab] = useState('grid');
   const [weather, setWeather] = useState(null);
@@ -21,6 +40,9 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
   const [activeNotePlantIndex, setActiveNotePlantIndex] = useState(null);
   const [mobileOptionsPlantIndex, setMobileOptionsPlantIndex] = useState(null);
   const [mobileActionFeedback, setMobileActionFeedback] = useState('');
+  const [duplicatePlantIndex, setDuplicatePlantIndex] = useState(null);
+  const [duplicateGardenIndex, setDuplicateGardenIndex] = useState(0);
+  const [duplicatePosition, setDuplicatePosition] = useState('');
   const [newNoteText, setNewNoteText] = useState('');
   const [plantSearchQuery, setPlantSearchQuery] = useState('');
   const [currentTime, setCurrentTime] = useState(() => Date.now());
@@ -142,6 +164,8 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
 
   const activeGardenIndex = Number(gardenState?.activeGardenIndex ?? 0);
   const activeGarden = gardens[activeGardenIndex] || gardens[0];
+  const duplicateTargetGarden = gardens[duplicateGardenIndex] || activeGarden;
+  const duplicateOpenSlots = getOpenGardenSlots(duplicateTargetGarden);
   const safePlants = activeGarden?.plants || [];
   const gridRows = Number(activeGarden?.rows) || 3;
   const gridCols = Number(activeGarden?.cols) || 2;
@@ -315,6 +339,62 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
     if (!window.confirm("Are you sure you want to delete this plant from your garden plot?")) return;
     const plants = normalizedPlants.filter((_, i) => i !== index);
     updateActiveGarden({ ...activeGarden, plants });
+  };
+
+  const openDuplicatePlantDialog = (index, event) => {
+    if (event) event.stopPropagation();
+    const sourcePlant = normalizedPlants[index];
+    if (!sourcePlant) return;
+
+    const openSlots = getOpenGardenSlots(activeGarden);
+    setDuplicatePlantIndex(index);
+    setDuplicateGardenIndex(activeGardenIndex);
+    setDuplicatePosition(openSlots[0] ? `${openSlots[0].row}:${openSlots[0].col}` : '');
+    setMobileOptionsPlantIndex(null);
+  };
+
+  const handleDuplicateGardenChange = (event) => {
+    const nextIndex = Number(event.target.value);
+    const nextSlots = getOpenGardenSlots(gardens[nextIndex]);
+    setDuplicateGardenIndex(nextIndex);
+    setDuplicatePosition(nextSlots[0] ? `${nextSlots[0].row}:${nextSlots[0].col}` : '');
+  };
+
+  const handleDuplicatePlant = () => {
+    const sourcePlant = normalizedPlants[duplicatePlantIndex];
+    const targetGarden = gardens[duplicateGardenIndex];
+    const [row, col] = duplicatePosition.split(':').map(Number);
+    if (!sourcePlant || !targetGarden || !duplicateOpenSlots.some((slot) => slot.row === row && slot.col === col)) {
+      return;
+    }
+
+    const now = Date.now();
+    const duplicatedPlant = {
+      ...sourcePlant,
+      id: globalThis.crypto?.randomUUID?.() || `plant-${now}-${Math.random().toString(36).slice(2, 9)}`,
+      row,
+      col,
+      datePlanted: now,
+      lastWatered: now,
+      lastWeeded: now,
+      lastPhotoDate: null,
+      photoKeys: [],
+      healthScore: 100,
+      health: 100,
+      progress: 0,
+      ready: false,
+      daysWateredCount: 0,
+      daysWeededCount: 0,
+      statusFlags: [],
+      notes: []
+    };
+    const nextGardens = [...gardens];
+    nextGardens[duplicateGardenIndex] = {
+      ...targetGarden,
+      plants: [...(targetGarden.plants || []), duplicatedPlant]
+    };
+    updateGarden({ ...gardenState, activeGardenIndex: duplicateGardenIndex, gardens: nextGardens });
+    setDuplicatePlantIndex(null);
   };
 
   const handleHarvestPlant = (index, event) => {
@@ -491,6 +571,46 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
         </div>
       )}
 
+      {duplicatePlantIndex !== null && (
+        <div className="garden-photo-modal-backdrop" onClick={() => setDuplicatePlantIndex(null)}>
+          <div className="garden-photo-modal duplicate-plant-modal" role="dialog" aria-modal="true" aria-labelledby="duplicate-plant-title" onClick={(event) => event.stopPropagation()}>
+            <h3 id="duplicate-plant-title">{t('duplicate_plant', language)}</h3>
+            <p>{t('duplicate_plant_description', language)} <strong>{normalizedPlants[duplicatePlantIndex]?.name || 'Herb'}</strong>.</p>
+            <label className="duplicate-plant-field">
+              {t('choose_garden', language)}
+              <select value={duplicateGardenIndex} onChange={handleDuplicateGardenChange}>
+                {gardens.map((garden, index) => (
+                  <option key={garden.id || index} value={index}>
+                    {garden.name || createDefaultGarden({ plotType: garden.plotType || 'ground' }, index).name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="duplicate-plant-field">
+              {t('choose_position', language)}
+              <select
+                value={duplicatePosition}
+                onChange={(event) => setDuplicatePosition(event.target.value)}
+                disabled={duplicateOpenSlots.length === 0}
+              >
+                {duplicateOpenSlots.map(({ row, col }) => (
+                  <option key={`${row}:${col}`} value={`${row}:${col}`}>
+                    {t('row_position', language)} {row + 1}, {t('column_position', language)} {col + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {duplicateOpenSlots.length === 0 && (
+              <p className="duplicate-plant-no-slots">{t('no_open_slots', language)}</p>
+            )}
+            <div className="garden-photo-modal-actions">
+              <button type="button" className="modal-secondary" onClick={() => setDuplicatePlantIndex(null)}>{t('cancel', language)}</button>
+              <button type="button" className="modal-primary" onClick={handleDuplicatePlant} disabled={duplicateOpenSlots.length === 0}>{t('duplicate', language)}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeNotePlantIndex !== null && (
         <div className="garden-photo-modal-backdrop" onClick={() => setActiveNotePlantIndex(null)}>
           <div className="garden-photo-modal" onClick={(e) => e.stopPropagation()}>
@@ -630,6 +750,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
                     </>
                   )}
                   <button type="button" className="action-btn note" onClick={(e) => { e.stopPropagation(); setActiveNotePlantIndex(plantIndex); }}>{t('notes', language)}</button>
+                  <button type="button" className="action-btn duplicate" onClick={(e) => openDuplicatePlantDialog(plantIndex, e)}>{t('duplicate', language)}</button>
                   <button type="button" className="action-btn disease" onClick={(e) => {
                     e.stopPropagation();
                     setActivePlantIndex(plantIndex);
@@ -676,6 +797,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
                             </>
                           )}
                           <button type="button" className="action-btn note" onClick={(e) => { e.stopPropagation(); setActiveNotePlantIndex(plantIndex); setMobileOptionsPlantIndex(null); }}>{t('notes', language)}</button>
+                          <button type="button" className="action-btn duplicate" onClick={(e) => openDuplicatePlantDialog(plantIndex, e)}>{t('duplicate', language)}</button>
                           <button type="button" className="action-btn disease" onClick={(e) => {
                             e.stopPropagation();
                             setMobileOptionsPlantIndex(null);

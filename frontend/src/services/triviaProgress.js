@@ -1,7 +1,10 @@
-import triviaQuestions from '../../../shared/triviaQuestions.json';
+import { TriviaLeaderboardAPI } from './api.service';
 
 const PROGRESS_KEY = 'leafy_trivia_progress_v2';
 const LEADERBOARD_KEY = 'leafy_trivia_leaderboard_v2';
+const DAILY_QUESTIONS_KEY = 'leafy_trivia_questions_v2';
+export const DAILY_QUESTION_LIMIT = 20;
+let dailyQuestionsRequest;
 
 function getScopedKey(key) {
   try {
@@ -19,8 +22,32 @@ export function getCurrentTriviaWeek(date = new Date()) {
   return monday.toISOString().slice(0, 10);
 }
 
+export function getCurrentTriviaDay(date = new Date()) {
+  return date.toISOString().slice(0, 10);
+}
+
 function emptyProgress(weekId = getCurrentTriviaWeek()) {
-  return { weekId, points: 0, seenQuestionIds: [], answeredQuestionIds: [], pendingAnswers: [] };
+  return {
+    weekId,
+    points: 0,
+    seenQuestionIds: [],
+    answeredQuestionIds: [],
+    pendingAnswers: [],
+    dayId: getCurrentTriviaDay(),
+    servedQuestionIds: [],
+    answeredTodayQuestionIds: [],
+  };
+}
+
+function normalizeDailyProgress(progress, dayId = getCurrentTriviaDay()) {
+  if (progress.dayId !== dayId) {
+    return { ...progress, dayId, servedQuestionIds: [], answeredTodayQuestionIds: [] };
+  }
+  return {
+    ...progress,
+    servedQuestionIds: Array.isArray(progress.servedQuestionIds) ? progress.servedQuestionIds : [],
+    answeredTodayQuestionIds: Array.isArray(progress.answeredTodayQuestionIds) ? progress.answeredTodayQuestionIds : [],
+  };
 }
 
 export function readTriviaProgress() {
@@ -28,13 +55,13 @@ export function readTriviaProgress() {
     const saved = JSON.parse(localStorage.getItem(getScopedKey(PROGRESS_KEY)) || 'null');
     const currentWeek = getCurrentTriviaWeek();
     if (!saved || typeof saved !== 'object') return emptyProgress(currentWeek);
-    if (saved.weekId !== currentWeek) {
-      return {
-        ...emptyProgress(currentWeek),
-        seenQuestionIds: Array.isArray(saved.seenQuestionIds) ? saved.seenQuestionIds : [],
-      };
-    }
-    return {
+    const progress = saved.weekId !== currentWeek ? {
+      ...emptyProgress(currentWeek),
+      seenQuestionIds: Array.isArray(saved.seenQuestionIds) ? saved.seenQuestionIds : [],
+      dayId: saved.dayId,
+      servedQuestionIds: saved.servedQuestionIds,
+      answeredTodayQuestionIds: saved.answeredTodayQuestionIds,
+    } : {
       ...emptyProgress(currentWeek),
       ...saved,
       points: Math.max(0, Number(saved.points) || 0),
@@ -42,13 +69,14 @@ export function readTriviaProgress() {
       answeredQuestionIds: Array.isArray(saved.answeredQuestionIds) ? saved.answeredQuestionIds : [],
       pendingAnswers: Array.isArray(saved.pendingAnswers) ? saved.pendingAnswers : [],
     };
+    return normalizeDailyProgress(progress);
   } catch (error) {
     return emptyProgress();
   }
 }
 
 export function writeTriviaProgress(progress) {
-  const normalized = { ...emptyProgress(), ...progress };
+  const normalized = normalizeDailyProgress({ ...emptyProgress(), ...progress });
   try {
     localStorage.setItem(getScopedKey(PROGRESS_KEY), JSON.stringify(normalized));
   } catch (error) {
@@ -57,16 +85,64 @@ export function writeTriviaProgress(progress) {
   return normalized;
 }
 
-export function getNextTriviaQuestion() {
+export function readCachedDailyTriviaQuestions() {
+  try {
+    const dayId = getCurrentTriviaDay();
+    const saved = JSON.parse(localStorage.getItem(`${getScopedKey(DAILY_QUESTIONS_KEY)}:${dayId}`) || 'null');
+    return Array.isArray(saved?.questions) && saved.questions.length === DAILY_QUESTION_LIMIT ? saved.questions : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function saveDailyTriviaQuestions(questions) {
+  try {
+    localStorage.setItem(`${getScopedKey(DAILY_QUESTIONS_KEY)}:${getCurrentTriviaDay()}`, JSON.stringify({ questions }));
+  } catch (error) {
+    console.warn('Could not cache today’s trivia questions:', error);
+  }
+}
+
+export function ensureDailyTriviaQuestions() {
+  const cached = readCachedDailyTriviaQuestions();
+  if (cached) return Promise.resolve(cached);
+  if (dailyQuestionsRequest) return dailyQuestionsRequest;
+
+  dailyQuestionsRequest = TriviaLeaderboardAPI.getDailyQuestions()
+    .then((result) => {
+      if (!Array.isArray(result?.questions) || result.questions.length !== DAILY_QUESTION_LIMIT) {
+        throw new Error('The trivia service did not return 20 questions');
+      }
+      saveDailyTriviaQuestions(result.questions);
+      window.dispatchEvent(new CustomEvent('leafy-trivia-daily-available', {
+        detail: { dayId: result.dayId || getCurrentTriviaDay() },
+      }));
+      return result.questions;
+    })
+    .catch((error) => {
+      console.warn('Today’s shared trivia questions are not available yet.', error);
+      return null;
+    })
+    .finally(() => { dailyQuestionsRequest = undefined; });
+  return dailyQuestionsRequest;
+}
+
+export function getQuestionEnergy(progress = readTriviaProgress()) {
+  return Math.max(0, DAILY_QUESTION_LIMIT - progress.servedQuestionIds.length);
+}
+
+export function getNextTriviaQuestion(questions = readCachedDailyTriviaQuestions() || []) {
   const progress = readTriviaProgress();
-  let seenQuestionIds = progress.seenQuestionIds.filter((id) => triviaQuestions.some((question) => question.id === id));
-  if (seenQuestionIds.length >= triviaQuestions.length) seenQuestionIds = [];
-
-  const unseen = triviaQuestions.filter((question) => !seenQuestionIds.includes(question.id));
+  if (progress.servedQuestionIds.length >= DAILY_QUESTION_LIMIT) return null;
+  const unseen = questions.filter((question) => !progress.servedQuestionIds.includes(question.id));
   const question = unseen[Math.floor(Math.random() * unseen.length)];
-  if (!question) return triviaQuestions[0];
+  if (!question) return null;
 
-  writeTriviaProgress({ ...progress, seenQuestionIds: [...seenQuestionIds, question.id] });
+  writeTriviaProgress({
+    ...progress,
+    seenQuestionIds: [...progress.seenQuestionIds, question.id],
+    servedQuestionIds: [...progress.servedQuestionIds, question.id],
+  });
   return question;
 }
 
@@ -83,6 +159,7 @@ export function recordTriviaAnswer(questionId, selectedOption, isCorrect, should
     ...progress,
     points: progress.points + (isCorrect ? 1 : 0),
     answeredQuestionIds: [...progress.answeredQuestionIds, questionId],
+    answeredTodayQuestionIds: [...progress.answeredTodayQuestionIds, questionId],
     pendingAnswers,
   });
   return { progress: nextProgress, alreadyAnswered: false, awardedPoint: isCorrect };

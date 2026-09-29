@@ -26,8 +26,11 @@
 }
 
 .trivia-header {
+  flex-wrap: wrap;
   margin: 28px 0 22px;
 }
+
+.trivia-header > div:first-child { flex: 1 1 250px; }
 
 .trivia-header h1,
 .leaderboard-heading-row h2 {
@@ -71,6 +74,22 @@
   font-size: 1.8rem;
   line-height: 1.1;
 }
+
+.trivia-energy-panel { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px 12px; min-width: 150px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--primary-green) 38%, var(--border-color)); border-radius: 14px; background: var(--card-bg); }
+.trivia-energy-copy { display: grid; gap: 2px; }
+.trivia-energy-copy > span, .trivia-energy-caption { color: var(--text-secondary, #64748b); font-size: .75rem; }
+.trivia-energy-copy strong { color: var(--primary-green); font-size: 1.2rem; line-height: 1; }
+.trivia-energy-copy strong small { color: var(--text-secondary, #64748b); font-size: .75rem; }
+.trivia-battery { position: relative; width: 66px; height: 25px; padding: 3px; border: 2px solid var(--primary-green); border-radius: 6px; }
+.trivia-battery::after { position: absolute; top: 6px; right: -6px; width: 4px; height: 9px; border-radius: 0 3px 3px 0; background: var(--primary-green); content: ''; }
+.trivia-battery-fill { height: 100%; border-radius: 2px; background: #22c55e; transition: width .35s ease, background-color .35s ease; }
+.trivia-battery.is-low { border-color: #ef4444; }
+.trivia-battery.is-low::after { background: #ef4444; }
+.trivia-battery.is-low .trivia-battery-fill { background: #ef4444; }
+.trivia-energy-caption { grid-column: 1 / -1; text-align: right; }
+.trivia-daily-complete { padding: 10px 0; text-align: center; }
+.trivia-daily-complete h2 { color: var(--primary-green); }
+.trivia-daily-complete p { color: var(--text-secondary, #64748b); }
 
 .trivia-question-card,
 .trivia-leaderboard {

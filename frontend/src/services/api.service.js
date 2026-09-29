@@ -247,6 +247,9 @@ export const TriviaAPI = {
 
 export const TriviaLeaderboardAPI = {
   get: () => nodeClient.get('/api/trivia/leaderboard'),
+  getDailyQuestions: () => nodeClient.get('/api/trivia/questions'),
+  registerPushToken: (token) => nodeClient.post('/api/trivia/push-token', { token }),
+  removePushToken: (token) => nodeClient.post('/api/trivia/push-token/remove', { token }),
   submitAnswer: (answer) => nodeClient.post('/api/trivia/answer', answer)
 };
 

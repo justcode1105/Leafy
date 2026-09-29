@@ -5,13 +5,13 @@ import './index.css'
 import App from './App.jsx'
 import { registerSW } from 'virtual:pwa-register'
 
-registerSW({
+const updateSW = registerSW({
   immediate: true,
   onOfflineReady() {
     console.log('Leafy is ready for offline use.')
   },
   onNeedRefresh() {
-    console.log('Leafy has an updated version ready to install.')
+    window.dispatchEvent(new CustomEvent('leafy-pwa-update', { detail: updateSW }));
   },
 })
 

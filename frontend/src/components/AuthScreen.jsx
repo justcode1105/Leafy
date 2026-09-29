@@ -107,7 +107,7 @@ export default function AuthScreen({ setUserName, setUserAvatar, setCurrentScree
               <span> </span>
               <span>or</span>
               <button type="button" onClick={handleTrial} style={{ marginTop: '12px', background: '#ffffff', color: '#2c5e3b' }}>
-                Explore for 3 days
+                Explore before login
               </button>
               <span style={{ marginTop: '16px' }}>No card required for the exploration trial.</span>
             </form>
