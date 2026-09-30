@@ -1,5 +1,6 @@
 // src/services/api.service.js
 // USING FETCH API - NO EXTERNAL DEPENDENCIES
+import { refreshGoogleAccessToken, getAuthToken, readGoogleAuthState } from './googleAuthService';
 
 const hostname = window.location.hostname;
 const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
@@ -53,8 +54,6 @@ const handleResponse = async (response) => {
   if (contentType.includes('application/json')) return parsedJson ? payload : (body || null);
   return body;
 };
-
-const getAuthToken = () => localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
 
 // ---- Create two API clients ----
 function createApiClient(baseURL) {
@@ -153,18 +152,29 @@ export const HerbAPI = {
   getPrices: (query) => fastClient.get(`/herb-prices?query=${encodeURIComponent(query)}`),
 
   // Identify uses the Node server
-  identify: async (imageFile, language = 'en') => {
+  identify: async (imageFile, language = 'en', mode = 'herb') => {
     const formData = new FormData();
     formData.append('file', imageFile);
     formData.append('language', language || 'en');
-    const accessToken = localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
-    console.log('Sending image to Node API:', imageFile.name, imageFile.size, 'bytes', 'language:', language || 'en');
+    formData.append('mode', mode);
+    const accessToken = getAuthToken();
+    if (import.meta.env.DEV) {
+      console.log('Sending image to Node API:', imageFile.name, imageFile.size, 'bytes', 'language:', language || 'en');
+    }
     try {
-      const response = await fetch(`${NODE_API_URL}/api/identify`, {
+      const sendIdentification = (token) => fetch(`${NODE_API_URL}/api/identify`, {
         method: 'POST',
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         body: formData,
       });
+      let response = await sendIdentification(accessToken);
+      if (response.status === 401 && readGoogleAuthState().refreshToken) {
+        try {
+          response = await sendIdentification(await refreshGoogleAccessToken());
+        } catch (refreshError) {
+          console.warn('Could not refresh Google access before herb identification.', refreshError);
+        }
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data?.success === false) {
         const errorText = data?.detail || data?.error || `HTTP ${response.status}`;

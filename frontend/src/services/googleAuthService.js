@@ -1,5 +1,50 @@
 import API_CONFIG from '../config/api.config';
 
+// Session (not local) storage is used for credentials. localStorage survives
+// indefinitely and is readable by any injected script, which made the Google
+// refresh token a standing XSS target. sessionStorage is scoped to the tab
+// and cleared when it closes, so a compromised session expires with it.
+const credentialStore = {
+  get(key) {
+    try {
+      return sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key, value) {
+    try {
+      sessionStorage.setItem(key, value);
+    } catch {
+      // Ignore unavailable browser storage; the app degrades to guest mode.
+    }
+  },
+  remove(key) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // Ignore unavailable browser storage.
+    }
+  }
+};
+
+const LEGACY_TOKEN_KEYS = [
+  'leafy_google_access_token',
+  'leafy_google_refresh_token',
+  'leafy_auth_token',
+];
+
+// One-time cleanup of tokens written by earlier versions into localStorage.
+const purgeLegacyTokens = () => {
+  try {
+    for (const key of LEGACY_TOKEN_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+};
+
 const STORAGE_KEYS = {
   accessToken: 'leafy_google_access_token',
   refreshToken: 'leafy_google_refresh_token',
@@ -14,13 +59,15 @@ const STORAGE_KEYS = {
 
 const EXPLORATION_TRIAL_DURATION_MS = 3 * 24 * 60 * 60 * 1000;
 
+purgeLegacyTokens();
+
 export const readGoogleAuthState = () => {
   try {
-    const accessToken = localStorage.getItem(STORAGE_KEYS.accessToken) || '';
-    const refreshToken = localStorage.getItem(STORAGE_KEYS.refreshToken) || '';
+    const accessToken = credentialStore.get(STORAGE_KEYS.accessToken) || '';
+    const refreshToken = credentialStore.get(STORAGE_KEYS.refreshToken) || '';
     const userJson = localStorage.getItem(STORAGE_KEYS.user);
     const user = userJson ? JSON.parse(userJson) : null;
-    const expiresAt = Number(localStorage.getItem(STORAGE_KEYS.expiresAt) || '0');
+    const expiresAt = Number(credentialStore.get(STORAGE_KEYS.expiresAt) || '0');
     return {
       accessToken,
       refreshToken,
@@ -55,13 +102,13 @@ export const persistGoogleAuth = ({ accessToken, refreshToken, user, username, a
   const tokenLifetimeMs = Number(expiresIn || 3600) * 1000;
   const expiryTimestamp = Date.now() + tokenLifetimeMs;
 
-  localStorage.setItem(STORAGE_KEYS.accessToken, accessToken || '');
-  localStorage.setItem(STORAGE_KEYS.refreshToken, refreshToken || '');
+  credentialStore.set(STORAGE_KEYS.accessToken, accessToken || '');
+  credentialStore.set(STORAGE_KEYS.refreshToken, refreshToken || '');
   localStorage.setItem(STORAGE_KEYS.user, JSON.stringify(finalUser));
-  localStorage.setItem(STORAGE_KEYS.authToken, accessToken || '');
+  credentialStore.set(STORAGE_KEYS.authToken, accessToken || '');
   localStorage.setItem(STORAGE_KEYS.username, finalUsername);
   localStorage.setItem(STORAGE_KEYS.avatar, finalAvatar);
-  localStorage.setItem(STORAGE_KEYS.expiresAt, String(expiryTimestamp));
+  credentialStore.set(STORAGE_KEYS.expiresAt, String(expiryTimestamp));
 
   return {
     accessToken: accessToken || '',
@@ -74,7 +121,10 @@ export const persistGoogleAuth = ({ accessToken, refreshToken, user, username, a
 };
 
 export const clearGoogleAuth = () => {
-  Object.values(STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+  [STORAGE_KEYS.accessToken, STORAGE_KEYS.refreshToken, STORAGE_KEYS.authToken, STORAGE_KEYS.expiresAt]
+    .forEach((key) => credentialStore.remove(key));
+  // Non-credential preferences are left intact so sign-out does not reset the
+  // user's theme, language, or avatar choice.
 };
 
 export const startExplorationTrial = () => {
@@ -95,6 +145,17 @@ export const readExplorationTrial = () => ({
 export const hasActiveExplorationTrial = () => readExplorationTrial().expiresAt > Date.now();
 
 export const isGoogleSignedIn = () => Boolean(readGoogleAuthState().accessToken);
+
+/**
+ * Read the bearer token for outgoing API calls.
+ *
+ * Tokens live in sessionStorage (see `credentialStore`), so callers must not
+ * read the localStorage keys directly.
+ */
+export const getAuthToken = () => {
+  const { accessToken } = readGoogleAuthState();
+  return accessToken;
+};
 
 export const refreshGoogleAccessToken = async () => {
   const { refreshToken } = readGoogleAuthState();

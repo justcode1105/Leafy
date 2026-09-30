@@ -1,5 +1,5 @@
-# Logs
-logs
+# ---- Logs ----
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -7,61 +7,60 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
-.env
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-
-# Dependencies
+# ---- Dependencies ----
 node_modules/
 **/node_modules/
 __pycache__/
 *.py[cod]
+*.egg-info/
+
+# ---- Python virtualenvs ----
+.venv/
+venv/
+env/
+**/venv/
+**/.venv/
+
+# ---- Test / tooling caches ----
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+*.lcov
 
 # Removed legacy standalone plant-model repositories (preserve local copies).
+# These carry their own large virtualenvs and PyTorch installs.
 /backend/Herbalist/
 /backend/Herbify/
 /backend/Herbify-Application-Server/
 
-# Env files
+# ---- Secrets ----
+# Keep the .env.example templates in version control.
 .env
 .env.*
 *.env
 **/.env
 **/.env.*
 **/*.env
-
-# Keep safe configuration templates in version control.
 !.env.example
 !**/.env.example
 
-# Build outputs
+# ---- Build outputs ----
 dist/
 build/
+dist-ssr/
 **/dist/
 **/build/
+# Generated PWA service worker output; the real build lands in dist/.
+frontend/dev-dist/
 
-# Logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS / editor
+# ---- OS / editor ----
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

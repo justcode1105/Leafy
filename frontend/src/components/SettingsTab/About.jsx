@@ -6,7 +6,6 @@ export default function AboutScreen({ setCurrentScreen }) {
       <button className="app-back-button" onClick={() => setCurrentScreen('settings')}>Back</button>
 
       <div className="about-panel">
-        <div className="about-badge">Leafy</div>
         <h2>About Leafy</h2>
 
         <p>
@@ -17,20 +16,21 @@ export default function AboutScreen({ setCurrentScreen }) {
 
         <div className="about-section">
           <h3>Designed by</h3>
-          <ul className="about-list">
+          <ul>
             <li>Nyoni Methembe</li>
             <li>Moyo Gladson M</li>
             <li>Zhou Anele P</li>
           </ul>
         </div>
 
-        <div className="about-quote">
+        <div>
+          <br/>
           <p>
             Leafy combines image recognition, plant information, and practical gardening support to help students,
             hobby gardeners, and everyday users learn more about the plants around them.
           </p>
         </div>
-
+      
         <p className="about-copyright">
           © 2026 Leafy. All rights reserved. This application is protected by copyright and may not be copied,
           distributed, or reproduced without permission from the creators.

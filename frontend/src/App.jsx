@@ -37,6 +37,7 @@ import { loadGardenState, saveGardenState, loadGardenHistory, saveGardenHistory 
 import { createDefaultGardenState, createDefaultGarden, getGardenName } from './utils/gardenDefaults';
 import { readGoogleAuthState, readExplorationTrial, hasActiveExplorationTrial, refreshGoogleAccessToken } from './services/googleAuthService';
 import { ensureDailyTriviaQuestions } from './services/triviaProgress';
+import { createRecordId } from './hooks/useStableNow';
 import { listenForDailyTriviaNotifications, syncDailyTriviaNotificationRegistration } from './services/triviaNotifications';
 
 const getAppLanguage = () => {
@@ -59,6 +60,10 @@ const isMobileAdminBlocked = () => {
   if (typeof window === 'undefined') return false;
   return window.matchMedia('(max-width: 768px)').matches || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 };
+
+// History entries are only ever created from event handlers, never during
+// render. Use a random id so two saves in quick succession stay distinct.
+const createHistoryEntryId = () => createRecordId();
 
 function MaintenanceNotice({ enabled, message, maintenanceUntil }) {
   if (!enabled) return null;
@@ -464,18 +469,7 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
     setCurrentScreen('loading');
     try {
       if (!navigator.onLine) {
-        const offlineMatch = getOfflineHerbList()[0];
-        const fallbackResult = {
-          herbName: offlineMatch.name,
-          scientificName: offlineMatch.scientificName,
-          summary: offlineMatch.summary,
-          uses: offlineMatch.uses,
-          growingConditions: offlineMatch.growingConditions,
-          offline: true,
-          note: 'Offline fallback result based on saved local herb data.'
-        };
-        setResultData(fallbackResult);
-        await saveToHistory(fallbackResult);
+        setResultData({ identificationError: 'You are offline. Connect to the internet to identify this plant with the AI service.' });
         setCurrentScreen('result');
         return;
       }
@@ -490,17 +484,7 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
       }
     } catch (error) {
       console.error('Identification error:', error);
-      const offlineFallback = searchOfflineHerbs('aloe')[0] || getOfflineHerbList()[0];
-      const fallbackResult = {
-        herbName: offlineFallback?.name || 'Unknown Herb',
-        scientificName: offlineFallback?.scientificName || 'Unknown species',
-        summary: offlineFallback?.summary || 'Local offline herb data available.',
-        uses: offlineFallback?.uses || [],
-        growingConditions: offlineFallback?.growingConditions || {},
-        offline: true,
-        note: 'This result used the offline local herb database because the live API was unavailable.'
-      };
-      setResultData({ ...fallbackResult, error: error.message });
+      setResultData({ identificationError: error.message || 'Gemini could not complete this identification.' });
       setCurrentScreen('result');
     }
   };
@@ -517,7 +501,7 @@ const handleDiseaseAnalyze = async () => {
   setIsDiseaseLoading(true);
   setDiseaseError('');
   try {
-    const result = await identifyHerb(selectedFile, language);
+    const result = await identifyHerb(selectedFile, language, 'disease');
     if (result) {
       setDiseaseSections({
         explanation: result.explanation || '',
@@ -561,7 +545,7 @@ const handleSelectHistory = (item) => {
       const newEntry = {
         ...result,
         timestamp: new Date().toISOString(),
-        id: Date.now()
+        id: createHistoryEntryId()
       };
       history.unshift(newEntry);
       localStorage.setItem('leafy_history', JSON.stringify(history));

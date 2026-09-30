@@ -341,11 +341,8 @@ export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) 
                   onChange={(event) => setConfig((current) => ({ ...current, defaultLanguage: event.target.value }))}
                 >
                   <option value="en">English</option>
-                  <option value="zu">Zulu</option>
-                  <option value="xh">Xhosa</option>
-                  <option value="sn">Shona</option>
-                  <option value="fr">French</option>
-                  <option value="es">Spanish</option>
+                  <option value="nd">Ndebele</option>
+                  <option value="sh">Shona</option>
                 </select>
               </label>
             </div>

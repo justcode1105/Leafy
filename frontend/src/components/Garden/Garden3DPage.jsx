@@ -3,6 +3,7 @@ import Garden3DView from './Garden3DView';
 import { t } from '../../i18n';
 import { calculatePlantGrowth } from '../../utils/plantGrowth';
 import { calculatePlantHealth } from '../../utils/plantCare';
+import { useStableNow } from '../../hooks/useStableNow';
 
 export default function Garden3DPage({ gardenState, setCurrentScreen, language = 'en' }) {
   const gardens = Array.isArray(gardenState?.gardens) && gardenState.gardens.length > 0
@@ -13,9 +14,11 @@ export default function Garden3DPage({ gardenState, setCurrentScreen, language =
   const activeGarden = gardens[activeGardenIndex] || gardens[0] || { name: 'Garden', plants: [], rows: 3, cols: 2, plotType: 'ground' };
   const visiblePlants = Array.isArray(activeGarden?.plants) ? activeGarden.plants : [];
 
+  const now = useStableNow();
+
   const plotPlants = visiblePlants.map((plant, index) => {
-    const growth = calculatePlantGrowth(plant, Date.now());
-    const health = calculatePlantHealth(plant, null, Date.now());
+    const growth = calculatePlantGrowth(plant, now);
+    const health = calculatePlantHealth(plant, null, now);
     return {
       ...plant,
       progress: growth.progress,

@@ -85,25 +85,16 @@ export const useHerbData = (herbId = null) => {
   }, []);
 
   // Identify herb from image
-  const identifyHerb = useCallback(async (imageFile, language = 'en') => {
+  const identifyHerb = useCallback(async (imageFile, language = 'en', mode = 'herb') => {
     setLoading(true);
     setError(null);
     try {
-      const data = await HerbAPI.identify(imageFile, language);
+      const data = await HerbAPI.identify(imageFile, language, mode);
       return data;
     } catch (err) {
-      const offlineFallback = getOfflineHerbList()[0];
       setError(err.message || 'Identification failed');
       console.error('Error identifying herb:', err);
-      return {
-        herbName: offlineFallback?.name || 'Aloe Vera',
-        scientificName: offlineFallback?.scientificName || 'Aloe barbadensis miller',
-        summary: offlineFallback?.summary || 'Local offline herb data available.',
-        uses: offlineFallback?.uses || [],
-        growingConditions: offlineFallback?.growingConditions || {},
-        offline: true,
-        note: 'Live identification was unavailable, so the local herb database was used instead.'
-      };
+      throw err;
     } finally {
       setLoading(false);
     }

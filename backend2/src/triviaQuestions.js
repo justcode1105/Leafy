@@ -20,6 +20,41 @@ function shuffle(items) {
 	return shuffled
 }
 
+function createSeededRandom(seedText) {
+	let seed = 2166136261
+	for (const character of seedText) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619)
+	return () => {
+		seed += 0x6D2B79F5
+		let value = seed
+		value = Math.imul(value ^ (value >>> 15), value | 1)
+		value ^= value + Math.imul(value ^ (value >>> 7), value | 61)
+		return ((value ^ (value >>> 14)) >>> 0) / 4294967296
+	}
+}
+
+function shuffleWithSeed(items, seed) {
+	const random = createSeededRandom(seed)
+	const shuffled = [...items]
+	for (let index = shuffled.length - 1; index > 0; index -= 1) {
+		const swapIndex = Math.floor(random() * (index + 1))
+		;[shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]]
+	}
+	return shuffled
+}
+
+function buildFallbackDailyQuestions(dayId) {
+	const firstQuestion = Math.floor(Date.parse(`${dayId}T00:00:00.000Z`) / 86400000) % fallbackQuestions.length
+	return Array.from({ length: DAILY_QUESTION_LIMIT }, (_, index) => {
+		const source = fallbackQuestions[(firstQuestion + index) % fallbackQuestions.length]
+		return {
+			id: `fallback-${dayId}-${index + 1}`,
+			question: source.question,
+			options: shuffleWithSeed(source.options, `${dayId}:${index}`),
+			answer: source.answer,
+		}
+	})
+}
+
 function normalizeQuestions(rawQuestions, dayId) {
 	if (!Array.isArray(rawQuestions) || rawQuestions.length !== DAILY_QUESTION_LIMIT) {
 		throw new Error('The AI response must contain exactly 20 questions')
@@ -114,14 +149,16 @@ async function notifyAllUsers(firestore, dayId) {
 	return { sent, failed }
 }
 
-async function generateDailyTriviaQuestions(date = new Date()) {
+async function generateDailyTriviaQuestions(date = new Date(), dependencies = {}) {
 	const dayId = getTriviaDay(date)
-	const { firestore } = getFirebaseServices()
+	const firestore = dependencies.firestore || getFirebaseServices().firestore
+	const generateTrivia = dependencies.generateTrivia || generateTriviaWithGemini
+	const notifyUsers = dependencies.notifyUsers || notifyAllUsers
 	const claim = await claimDailyBank(firestore, dayId)
 	const questionsRef = firestore.collection(QUESTION_COLLECTION).doc(dayId)
 	if (claim.data?.status === 'published') {
 		if (!claim.data.notificationsSent) {
-			const notificationResult = await notifyAllUsers(firestore, dayId)
+			const notificationResult = await notifyUsers(firestore, dayId)
 			await questionsRef.set({ notificationsSent: true, notificationResult }, { merge: true })
 		}
 		return { dayId, status: 'published', generated: false }
@@ -131,7 +168,7 @@ async function generateDailyTriviaQuestions(date = new Date()) {
 	let questions
 	let source = 'ai'
 	try {
-		const generated = await generateTriviaWithGemini(buildPrompt())
+		const generated = await generateTrivia(buildPrompt())
 		const parsed = JSON.parse(generated.replace(/^```(?:json)?\s*|\s*```$/g, '').trim())
 		questions = normalizeQuestions(parsed, dayId)
 	} catch (error) {
@@ -149,18 +186,27 @@ async function generateDailyTriviaQuestions(date = new Date()) {
 		notificationsSent: false,
 	}, { merge: true })
 
-	const notificationResult = await notifyAllUsers(firestore, dayId)
+	const notificationResult = await notifyUsers(firestore, dayId)
 	await questionsRef.set({ notificationsSent: true, notificationResult }, { merge: true })
 	return { dayId, status: 'published', generated: true, source, ...notificationResult }
 }
 
-async function getDailyTriviaQuestions() {
-	const dayId = getTriviaDay()
-	const { firestore } = getFirebaseServices()
-	const snapshot = await firestore.collection(QUESTION_COLLECTION).doc(dayId).get()
-	if (!snapshot.exists || snapshot.data().status !== 'published') return null
-	const data = snapshot.data()
-	return { dayId, questions: data.questions, source: data.source || 'ai' }
+async function getDailyTriviaQuestions(date = new Date(), dependencies = {}) {
+	const dayId = getTriviaDay(date)
+	try {
+		const firestore = dependencies.firestore || getFirebaseServices().firestore
+		const snapshot = await firestore.collection(QUESTION_COLLECTION).doc(dayId).get()
+		if (snapshot.exists && snapshot.data().status === 'published') {
+			const data = snapshot.data()
+			if (Array.isArray(data.questions) && data.questions.length === DAILY_QUESTION_LIMIT) {
+				return { dayId, questions: data.questions, source: data.source || 'ai' }
+			}
+		}
+	} catch (error) {
+		console.error('Could not load the published trivia bank; serving the shared daily fallback:', error.message)
+	}
+
+	return { dayId, questions: buildFallbackDailyQuestions(dayId), source: 'fallback' }
 }
 
 async function registerTriviaPushToken(userId, token) {
@@ -185,11 +231,18 @@ async function removeTriviaPushToken(userId, token) {
 
 async function findDailyTriviaQuestion(user, questionId) {
 	const dailyBank = await getDailyTriviaQuestions()
-	return dailyBank?.questions.find((question) => question.id === questionId) || null
+	const publishedQuestion = dailyBank?.questions.find((question) => question.id === questionId)
+	if (publishedQuestion) return publishedQuestion
+
+	// A client may have loaded the fallback before today's AI bank was published.
+	// Keep those already-served question IDs valid for the rest of the UTC day.
+	const fallbackQuestion = buildFallbackDailyQuestions(dailyBank?.dayId || getTriviaDay())
+	return fallbackQuestion.find((question) => question.id === questionId) || null
 }
 
 module.exports = {
 	DAILY_QUESTION_LIMIT,
+	buildFallbackDailyQuestions,
 	findDailyTriviaQuestion,
 	generateDailyTriviaQuestions,
 	getDailyTriviaQuestions,

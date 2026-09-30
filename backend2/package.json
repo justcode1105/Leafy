@@ -7,7 +7,7 @@
   "type": "commonjs",
   "main": "server.js",
   "scripts": {
-    "test": "start",
+    "test": "node --test test/*.test.js",
     "start": "node server.js",
     "trivia:daily": "node scripts/generate-daily-trivia.js"
   },

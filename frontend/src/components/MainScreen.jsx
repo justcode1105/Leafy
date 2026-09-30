@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import './styles/MainScreen.css';
 import WeatherWidget from './Garden/WeatherWidget';
 import logo1 from '../assets/logo.png';
@@ -13,7 +13,7 @@ import aiAssistantIcon from '../assets/ai-assistant.png';
 import { calculatePlantGrowth } from '../utils/plantGrowth';
 import InstallAppButton from './InstallAppButton';
 import { t } from '../i18n';
-import { getWateringStatus } from '../utils/plantCare';
+import { getWateringStatus, isRainLikely } from '../utils/plantCare';
 import { clearGoogleAuth } from '../services/googleAuthService';
 import { getAdminConfig, buildAvatarUrl } from '../services/adminConfig';
 
@@ -22,7 +22,10 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
   const [history, setHistory] = useState([]);
   const [game, setGame] = useState([]);
   const [currentTime, setCurrentTime] = useState(() => Date.now());
+  const [weather, setWeather] = useState(null);
   const [heroHerbs, setHeroHerbs] = useState(() => getAdminConfig().slides);
+
+  const handleWeatherChange = useCallback((data) => setWeather(data), []);
 
   useEffect(() => {
     const refreshGlobalContent = () => setHeroHerbs(getAdminConfig().slides);
@@ -39,7 +42,12 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
       : [];
 
   const activePlants = allGardenPlants.length;
-  const plantsDueForWatering = allGardenPlants.filter((plant) => getWateringStatus(plant, currentTime).due);
+  // Observed rain or a high-confidence forecast. Either way the user should not
+  // be prompted to water, and should not be asked for notification permission.
+  const rainExpected = isRainLikely(weather);
+  const plantsDueForWatering = rainExpected
+    ? []
+    : allGardenPlants.filter((plant) => getWateringStatus(plant, currentTime, weather).due);
   const gardenGrowth = activePlants > 0
     ? allGardenPlants.reduce((sum, plant) => sum + calculatePlantGrowth(plant).progress, 0) / activePlants
     : 0;
@@ -59,7 +67,14 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
   }, []);
 
   useEffect(() => {
-    if (!plantsDueForWatering.length || typeof window === 'undefined' || !('Notification' in window)) return;
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+
+    // Rain is an explicit reason not to prompt. `plantsDueForWatering` already
+    // excludes rain-suppressed plants, but the guard below keeps the intent
+    // obvious and also prevents a permission prompt during rain.
+    if (rainExpected) return;
+
+    if (!plantsDueForWatering.length) return;
 
     const duePlantNames = plantsDueForWatering
       .map((plant) => plant.name || 'Unnamed plant')
@@ -83,7 +98,7 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
         if (permission === 'granted') showNotification();
       }).catch(() => {});
     }
-  }, [plantsDueForWatering, currentTime, language]);
+  }, [plantsDueForWatering, currentTime, language, rainExpected]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -120,7 +135,7 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
           </div>
           <InstallAppButton />
           <button className="icon-btn" onClick={() => setCurrentScreen('settings')} title={t('settings', language)}><img src={settingsIcon} alt={t('settings', language)} className='icon-img'/></button>
-          <button className="icon-btn logout-btn" onClick={() => { clearGoogleAuth(); localStorage.removeItem('leafy_username'); localStorage.removeItem('leafy_avatar'); localStorage.removeItem('leafy_auth_token'); setUserName(''); setUserAvatar('felix'); setCurrentScreen('onboarding'); }} title={t('sign_out', language)}><img src={exitIcon} alt={t('sign_out', language)} className='icon-img'/></button>
+          <button className="icon-btn logout-btn" onClick={() => { clearGoogleAuth(); localStorage.removeItem('leafy_username'); localStorage.removeItem('leafy_avatar'); setUserName(''); setUserAvatar('felix'); setCurrentScreen('onboarding'); }} title={t('sign_out', language)}><img src={exitIcon} alt={t('sign_out', language)} className='icon-img'/></button>
         </div>
       </header>
 
@@ -230,7 +245,7 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
                 </div>
               </div>
               <div className="garden-summary-weather">
-                <WeatherWidget />
+                <WeatherWidget onWeatherChange={handleWeatherChange} />
               </div>
             </div>
 

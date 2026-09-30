@@ -37,39 +37,67 @@ function extractBearerToken(authorizationHeader) {
 	return match ? match[1].trim() : ''
 }
 
-async function callGemini(prompt, accessToken) {
+async function callGemini(prompt, accessToken, options = {}) {
 	const token = typeof accessToken === 'string' ? accessToken.trim() : ''
-	if (!token) {
-		return 'AI guidance is unavailable right now because no Gemini credentials are configured. Please sign in or try again later.'
+	const apiKey = process.env.GEMINI_API_KEY?.trim() || ''
+	if (!token && !apiKey) {
+		throw new Error('Google sign-in is required for Gemini. Sign in again to grant Leafy permission to generate herb guides.')
 	}
 
 	const model = process.env.GEMINI_MODEL || 'gemini-3.6-flash'
+	const quotaProject = process.env.GOOGLE_CLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID
 	const endpoint = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`)
+	if (apiKey) endpoint.searchParams.set('key', apiKey)
 	const maxAttempts = 3
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
 		let response
 		try {
+			const parts = [{ text: prompt }]
+			if (options.imageFile?.buffer) {
+				parts.push({
+					inline_data: {
+						mime_type: options.imageFile.mimetype?.startsWith('image/') ? options.imageFile.mimetype : 'image/jpeg',
+						data: options.imageFile.buffer.toString('base64'),
+					},
+				})
+			}
+			const generationConfig = { temperature: 0.3 }
+			if (options.responseSchema) {
+				generationConfig.responseMimeType = 'application/json'
+				generationConfig.responseSchema = options.responseSchema
+			}
 			response = await fetch(endpoint, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
-					Authorization: `Bearer ${token}`,
+					...(!apiKey ? { Authorization: `Bearer ${token}` } : {}),
+					...(!apiKey && quotaProject ? { 'x-goog-user-project': quotaProject } : {}),
 				},
 				body: JSON.stringify({
-					contents: [{ parts: [{ text: prompt }] }],
-					generationConfig: { temperature: 0.3 },
+					contents: [{ parts }],
+					generationConfig,
 				}),
 			})
 		} catch (error) {
 			console.error(`Gemini connection failed: ${error.message}`)
-			return 'AI guidance is temporarily unavailable. Please use the offline herb information below.'
+			if (attempt === maxAttempts) throw new Error(`Could not connect to Gemini: ${error.message}`)
+			await new Promise((resolve) => setTimeout(resolve, 500 * attempt))
+			continue
 		}
 
 		if (response.ok) {
-			const result = await response.json()
+			let result
+			try {
+				result = await response.json()
+			} catch (error) {
+				throw new Error('Gemini returned an unreadable response.')
+			}
 			const text = result.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim()
-			if (!text) return 'AI guidance is temporarily unavailable. Please try again in a moment or use the offline herb information.'
+			if (!text) {
+				const finishReason = result.candidates?.[0]?.finishReason || 'no candidate text'
+				throw new Error(`Gemini did not return a text response (${finishReason}). Please retry with a clearer plant photo.`)
+			}
 			return text
 		}
 
@@ -77,11 +105,16 @@ async function callGemini(prompt, accessToken) {
 		const status = response.status
 		console.error(`Gemini request failed (${status}): ${details.slice(0, 300)}`)
 		if (status === 401 || status === 403) {
-			return 'Your Google AI session is no longer valid. Please sign in again and retry the image.'
+			throw new Error('Google denied Gemini access. Sign out and sign in again to grant Leafy the required Gemini permission.')
 		}
 		const transientFailure = status === 429 || status === 500 || status === 503
 		if (!transientFailure || attempt === maxAttempts) {
-			return `AI guidance is temporarily unavailable. Please try again in a moment or use the offline herb information.`
+			let reason = details
+			try {
+				reason = JSON.parse(details).error?.message || details
+			} catch {}
+			if (status === 404) throw new Error(`Gemini model "${model}" was not found. Set GEMINI_MODEL to a model enabled for this Google project.`)
+			throw new Error(`Gemini request failed (${status}): ${reason.slice(0, 400)}`)
 		}
 
 		await new Promise((resolve) => setTimeout(resolve, 1000 * attempt))

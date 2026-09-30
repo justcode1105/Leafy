@@ -1,10 +1,43 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import './styles/ResultScreen.css';
 import { t } from '../i18n';
+import { hasContent, cleanValue } from '../utils/unknownFields';
 
-export default function ResultScreen({ resultData, herbImage, setCurrentScreen, language = 'en' }) { 
-  // Create a local object URL for the uploaded/captured image preview
+const valueText = (value) => {
+  const cleaned = cleanValue(value);
+  if (cleaned === null) return '';
+  if (Array.isArray(cleaned)) return cleaned.map((item) => typeof item === 'string' ? item : Object.values(item || {}).filter(Boolean).join(' — ')).join('\n');
+  if (cleaned && typeof cleaned === 'object') return Object.entries(cleaned).map(([key, item]) => `${key}: ${valueText(item)}`).join('\n');
+  return String(cleaned);
+};
+
+/**
+ * Render one labelled detail, or nothing at all when the value is unknown.
+ * Labels that only rendered "Unknown" were pure noise on the page.
+ */
+function Detail({ label, value }) {
+  if (!hasContent(value)) return null;
+  const labelLength = label.replace(/[^\p{L}\p{N}]+/gu, '').length;
+  const labelWidth = labelLength > 21 ? 'herb-detail-wide' : '';
+  return <div className={`herb-detail ${labelWidth}`}><span className="herb-detail-label">{label}</span><p>{valueText(value)}</p></div>;
+}
+
+/** Render a titled grid of details, skipping the whole block when empty. */
+function DetailGrid({ details, className = 'guide-detail-grid' }) {
+  const visible = details.filter((detail) => hasContent(detail.value));
+  if (!visible.length) return null;
+  return <div className={className}>{visible.map((detail) => <Detail key={detail.label} {...detail} />)}</div>;
+}
+
+function GuideSection({ children, tone = '' }) {
+  return <section className={`guide-section ${tone}`}>{children}</section>;
+}
+
+export default function ResultScreen({ resultData, herbImage, setCurrentScreen, onSave, language = 'en' }) {
   const imageObjectURL = useMemo(() => herbImage ? URL.createObjectURL(herbImage) : null, [herbImage]);
+  const [notes, setNotes] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
 
   useEffect(() => () => {
     if (imageObjectURL) URL.revokeObjectURL(imageObjectURL);
@@ -12,97 +45,238 @@ export default function ResultScreen({ resultData, herbImage, setCurrentScreen, 
 
   const responseData = resultData?.data || resultData || {};
   const detection = resultData?.detection || responseData.detection || {};
-  const herbName = resultData?.herbName || responseData.herb || responseData.name || detection.class || detection.label || 'Plant Health Assessment';
+  const profile = responseData.profile || resultData?.herbProfile || {};
+  const identification = profile.identification || {};
+  const uses = profile.uses || {};
+  const safety = profile.safety || {};
+  const lookalikes = profile.lookalikes || {};
+  const habitat = profile.habitatSeason || {};
+  const nextActions = profile.nextActions || {};
+  // Unknown placeholders are stripped up front so headers, sections and the
+  // shared/exported text all agree on what is real information.
+  const knownIdentification = cleanValue(identification) || {};
+  const knownUses = cleanValue(uses) || {};
+  const knownSafety = cleanValue(safety) || {};
+  const knownLookalikes = cleanValue(lookalikes) || {};
+  const knownHabitat = cleanValue(habitat) || {};
+  const knownNextActions = cleanValue(nextActions) || {};
+
+  const rawHerbName = responseData.herb || identification.commonName || resultData?.herbName || responseData.name || detection.class || detection.label;
+  const herbName = hasContent(rawHerbName) ? String(rawHerbName).trim() : 'Unknown plant';
   const herbImageUrl = resultData?.image_url || responseData.image_url || imageObjectURL;
-  const details = resultData?.details || responseData.info || resultData?.explanation || responseData.explanation || 'No details available.';
+  const details = responseData.info || resultData?.details || resultData?.explanation || responseData.explanation;
   const confidence = responseData.confidence ?? detection.confidence ?? resultData?.confidence;
+  const confidenceLabel = identification.confidenceScore && identification.confidenceScore !== 'Unknown'
+    ? identification.confidenceScore
+    : typeof confidence === 'number' ? `${Math.round(confidence * 100)}%` : 'Unknown';
+  const confidenceRatio = typeof confidence === 'number'
+    ? Math.max(0, Math.min(1, confidence))
+    : (() => {
+      const percent = confidenceLabel.match(/(\d+(?:\.\d+)?)\s*%/);
+      return percent ? Math.max(0, Math.min(1, Number(percent[1]) / 100)) : null;
+    })();
+  const hasConfidence = hasContent(confidenceLabel);
+  const confidenceTone = confidenceRatio === null
+    ? 'unknown'
+    : confidenceRatio >= 0.75 ? 'high' : confidenceRatio >= 0.45 ? 'medium' : 'low';
 
-  const shareToWhatsApp = () => {
-    // 1. Create a catchy, formatted message
-    const detailsSnippet = details
-      ? details.substring(0, 100) + "..." 
-      : "Check out this indigenous plant!";
+  // Shared/exported text must skip unknown fields for the same reason the
+  // on-screen details do.
+  const guideText = [
+    `Herb identification: ${herbName}`,
+    ...(hasConfidence ? [`Confidence: ${confidenceLabel}`] : []),
+    ...Object.entries(cleanValue(profile) || {}).map(([section, fields]) => {
+      const known = cleanValue(fields);
+      const lines = Object.entries(known || {})
+        .filter(([, value]) => hasContent(value))
+        .map(([field, value]) => `- ${field}: ${valueText(value)}`);
+      return lines.length ? `${section}\n${lines.join('\n')}` : null;
+    }).filter(Boolean),
+  ].join('\n\n');
 
-    const message = `I just identified ${herbName} using Leafy!\n\n Traditional Uses: ${detailsSnippet}\n\nScan your own plants with the Leafy App!`;
-
-    // 2. Encode the text so it works safely in a web URL
-    const encodedMessage = encodeURIComponent(message);
-
-    // 3. Construct the WhatsApp deep link
-    const whatsappUrl = `https://wa.me/?text=${encodedMessage}`;
-
-    // 4. Open WhatsApp in a new tab (or launch the native app on mobile)
-    window.open(whatsappUrl, '_blank');
+  const saveIdentification = () => {
+    onSave?.();
+    setSaved(true);
   };
 
+  const saveNotes = () => {
+    try {
+      localStorage.setItem(`leafy_herb_notes_${herbName}`, notes.trim());
+    } catch (error) {
+      console.warn('Could not save herb notes locally.', error);
+    }
+  };
+
+  const shareGuide = async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: `${herbName} — Leafy`, text: guideText }); }
+      catch (error) { if (error.name !== 'AbortError') console.warn('Share was unavailable.', error); }
+      return;
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(guideText)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const exportGuide = () => {
+    const blob = new Blob([guideText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${herbName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-leafy-guide.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const reportMisidentification = () => {
+    const subject = encodeURIComponent(`Possible plant misidentification: ${herbName}`);
+    const body = encodeURIComponent(`I would like to report a possible misidentification in Leafy.\n\n${guideText}\n\nPlease add details about the correction here:`);
+    window.location.href = `mailto:?subject=${subject}&body=${body}`;
+  };
+
+  const verifyWithExpert = () => {
+    const query = encodeURIComponent(`${herbName} plant identification expert Zimbabwe`);
+    window.open(`https://www.google.com/search?q=${query}`, '_blank', 'noopener,noreferrer');
+  };
+
+  if (resultData?.identificationError) {
+    return (
+      <main className="result-container herb-guide-page">
+        <button className="guide-back-button" onClick={() => setCurrentScreen('main')}>{t('scan_another_herb', language)}</button>
+        <section className="identification-error" role="alert">
+          <span className="identification-error-icon" aria-hidden="true">!</span>
+          <h1>Identification could not be completed</h1>
+          <p>{resultData.identificationError}</p>
+          <p>Try again with a clear, close-up photo of the whole plant. If asked to sign in again, do so to renew Gemini access.</p>
+          <button className="guide-back-button" onClick={() => setCurrentScreen('main')}>Try another photo</button>
+        </section>
+      </main>
+    );
+  }
+
   return (
-    <div className="result-container" style={{ padding: '20px', maxWidth: '600px', margin: '0 auto', fontFamily: 'sans-serif', background: 'var(--bg-color)', color: 'var(--text-main)', minHeight: '100vh' }}>
-      <button className="app-back-button"
-        onClick={() => setCurrentScreen('main')} 
-        style={{ marginBottom: '20px', padding: '10px 15px', cursor: 'pointer', background: 'var(--card-bg)', border: '1px solid var(--border-color)', borderRadius: '6px', color: 'var(--text-main)' }}
-      >
+    <main className="result-container herb-guide-page">
+      <button className="guide-back-button" onClick={() => setCurrentScreen('main')}>
         {t('scan_another_herb', language)}
       </button>
 
-      {/* High-quality UI Card layout */}
-      <div style={{ background: 'var(--card-bg)', padding: '20px', boxShadow: 'var(--shadow-soft)', border: '1px solid var(--border-color)', borderRadius: '12px' }}>
-        
+      <article className="herb-guide-card">
         {herbImageUrl && (
-          <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-            <img 
-              src={herbImageUrl} 
-              alt={`${herbName} herb`} 
+          <div className="guide-hero-image-wrap">
+            <img
+              src={herbImageUrl}
+              alt={`Uploaded photo of ${herbName}`}
               onError={(event) => {
-                if (imageObjectURL && event.currentTarget.src !== imageObjectURL) {
-                  event.currentTarget.src = imageObjectURL;
-                } else {
-                  event.currentTarget.style.display = 'none';
-                }
+                if (imageObjectURL && event.currentTarget.src !== imageObjectURL) event.currentTarget.src = imageObjectURL;
+                else event.currentTarget.style.display = 'none';
               }}
-              style={{ width: '100%', maxHeight: '250px', objectFit: 'cover'}} 
+              className="guide-hero-image"
             />
           </div>
         )}
 
-        <h1 style={{ color: 'var(--primary-green)', textTransform: 'capitalize', marginBottom: '10px', marginTop: 0 }}>
-          {herbName}
-        </h1>
+        <header className="guide-title-block">
+          <h1>{herbName}</h1>
+          {hasContent(identification.scientificName) && (
+            <p className="guide-scientific-name">{valueText(identification.scientificName)}</p>
+          )}
+          {hasConfidence && (
+            <div className={`guide-confidence confidence-${confidenceTone}`} aria-label={`Confidence level: ${confidenceTone}, ${confidenceLabel}`}>{t('detection_confidence', language)} <strong>{confidenceLabel}</strong></div>
+          )}
+        </header>
 
-        {typeof confidence === 'number' && (
-          <p style={{ color: confidence >= 0.5 ? '#166534' : '#b45309', fontWeight: 600, marginTop: 0 }}>
-            {t('detection_confidence', language)}: {Math.round(confidence * 100)}%
-          </p>
-        )}
+        <div className="guide-section-grid">
+          {hasContent(knownIdentification) && (
+            <GuideSection>
+              <DetailGrid details={[
+                { label: 'Common name', value: knownIdentification.commonName || herbName },
+                { label: 'Scientific name', value: knownIdentification.scientificName },
+                { label: 'Ndebele name', value: knownIdentification.ndebeleName },
+                { label: 'Shona name', value: knownIdentification.shonaName },
+                { label: 'Family', value: knownIdentification.family },
+                { label: 'Confidence score', value: hasConfidence ? confidenceLabel : null },
+              ]} />
+              <Detail label="Top alternatives" value={knownIdentification.alternatives} />
+              <Detail label="Key features from photo" value={knownIdentification.keyFeatures} />
+            </GuideSection>
+          )}
 
-        <div style={{ background: 'var(--primary-light)', padding: '15px', borderRadius: '8px', border: '1px solid var(--border-color)', lineHeight: '1.6', marginBottom: '20px' }}>
-          <h3 style={{ marginTop: '0', color: 'var(--primary-green)' }}>{t('uses_and_benefits', language)}</h3>
-          <p style={{ whiteSpace: 'pre-line', color: 'var(--text-main)', margin: 0 }}>
-            {details}
-          </p>
+          {hasContent(knownUses) && (
+            <GuideSection>
+              <DetailGrid details={[
+                { label: 'Culinary', value: knownUses.culinary },
+                { label: 'Traditional', value: knownUses.traditional || cleanValue(details) },
+                { label: 'Medicinal use · evidence level', value: knownUses.medicinalEvidence },
+                { label: 'Preparation', value: knownUses.preparation },
+                { label: 'Side effects & interactions', value: knownUses.sideEffectsInteractions },
+              ]} />
+            </GuideSection>
+          )}
+
+          {hasContent(knownSafety) && (
+            <GuideSection tone="safety-section">
+              {hasContent(knownSafety.classification) && (
+                <p className="safety-classification">{valueText(knownSafety.classification)}</p>
+              )}
+              <DetailGrid details={[
+                { label: 'Toxic parts', value: knownSafety.toxicParts },
+                { label: 'Possible symptoms', value: knownSafety.symptoms },
+                { label: 'First aid', value: knownSafety.firstAid },
+                { label: 'Contraindications', value: knownSafety.contraindications },
+                { label: 'Legal status', value: knownSafety.legalStatus },
+              ]} />
+            </GuideSection>
+          )}
+
+          {hasContent(knownLookalikes) && (
+            <GuideSection>
+              <DetailGrid details={[
+                { label: 'Dangerous lookalikes', value: knownLookalikes.dangerousLookalikes },
+                { label: 'Key differences', value: knownLookalikes.keyDifferences },
+                { label: 'Verification checklist', value: knownLookalikes.verificationChecklist },
+              ]} />
+            </GuideSection>
+          )}
+
+          {hasContent(knownHabitat) && (
+            <GuideSection>
+              <DetailGrid details={[
+                { label: 'Native / invasive', value: knownHabitat.nativeOrInvasive },
+                { label: 'Range', value: knownHabitat.range },
+                { label: 'Habitat', value: knownHabitat.habitat },
+                { label: 'Season', value: knownHabitat.season },
+                { label: 'Conservation status', value: knownHabitat.conservationStatus },
+                { label: 'Ethical harvesting', value: knownHabitat.ethicalHarvesting },
+              ]} />
+            </GuideSection>
+          )}
+
         </div>
 
-        {/* WhatsApp Share Button */}
-        <button 
-          onClick={shareToWhatsApp}
-          style={{ 
-            width: '100%', 
-            padding: '12px', 
-            background: '#25D366', // Official WhatsApp Green
-            color: '#fff', 
-            border: 'none', 
-            borderRadius: '8px', 
-            fontSize: '1.1em', 
-            fontWeight: 'bold', 
-            cursor: 'pointer',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: '8px'
-          }}
-        >
-          <span>{t('share_result', language)}</span>
-        </button>
-      </div>
-    </div>
+        {!profile.identification && hasContent(details) && <p className="legacy-guide-note">{valueText(details)}</p>}
+      </article>
+
+      <button type="button" className="guide-more-button" onClick={() => setActionsOpen(true)}>
+        More actions
+      </button>
+      {actionsOpen && (
+        <div className="guide-actions-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setActionsOpen(false); }}>
+          <section className="guide-actions-dialog" role="dialog" aria-modal="true" aria-label="Identification actions">
+            <button type="button" className="guide-actions-close" aria-label="Close actions" onClick={() => setActionsOpen(false)}>×</button>
+            {hasContent(knownNextActions.disclaimer) && (
+              <p className="guide-disclaimer">{valueText(knownNextActions.disclaimer)}</p>
+            )}
+            <div className="guide-actions-grid">
+              <button type="button" onClick={saveIdentification}>{saved ? 'Saved ✓' : 'Save identification'}</button>
+              <button type="button" onClick={shareGuide}>Share</button>
+              <button type="button" onClick={exportGuide}>Export</button>
+              <button type="button" onClick={reportMisidentification}>Report misidentification</button>
+              <button type="button" onClick={verifyWithExpert}>Verify with expert</button>
+            </div>
+            <label className="guide-notes-label" htmlFor="herb-identification-notes">Notes</label>
+            <textarea id="herb-identification-notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Add observations, location, or follow-up notes…" />
+            <button type="button" className="save-notes-button" onClick={saveNotes}>Save notes</button>
+          </section>
+        </div>
+      )}
+    </main>
   );
 }

@@ -8,6 +8,13 @@
 }
 
 .tutorial-card {
+  display: flex;
+  flex-direction: column;
+  /* A fixed height (not min-height) keeps the action row anchored to the exact
+     same spot on every step. With min-height, step 5's extra FAB demo grew the
+     card and pushed the Continue button down. */
+  height: min(680px, calc(100vh - 48px));
+  height: min(680px, calc(100dvh - 48px));
   width: min(100%, 680px);
   padding: clamp(24px, 6vw, 56px);
   background: var(--card-bg);
@@ -16,12 +23,25 @@
   box-shadow: var(--shadow-soft);
 }
 
+/* Holds the variable-length step content. It absorbs the leftover space so
+   .tutorial-actions is always pushed to the same bottom position, and scrolls
+   internally on short viewports so the button never moves. */
+.tutorial-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .tutorial-header,
 .tutorial-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .tutorial-label,
@@ -33,6 +53,14 @@
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+/* Invisible stand-in for the Back button on step 1. It occupies the same slot
+   so the Continue button keeps a constant horizontal position. */
+.tutorial-back-placeholder {
+  display: block;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .tutorial-skip,
@@ -128,7 +156,9 @@
   line-height: 1.05;
 }
 
-.tutorial-card > p {
+/* The description now lives inside .tutorial-body, so this must target it
+   there rather than as a direct child of the card. */
+.tutorial-body > p {
   max-width: 540px;
   margin-bottom: 40px;
   color: var(--text-muted);

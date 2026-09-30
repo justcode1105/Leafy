@@ -88,6 +88,7 @@ export default function WeatherWidget({ onWeatherChange }) {
           windSpeed: Math.round(data.current.wind_speed_10m),
           isDay: data.current.is_day === 1,
           code: data.current.weather_code,
+          observedAt: data.current.time || new Date().toISOString(),
           rainProbToday: data.daily.precipitation_probability_max?.[0] ?? 0,
           rainProbTomorrow: data.daily.precipitation_probability_max?.[1] ?? 0,
           highToday: Math.round(data.daily.temperature_2m_max?.[0]),

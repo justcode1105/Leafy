@@ -31,7 +31,7 @@ type ResultsPanelProps = {
 
 function cleanFormattedText(value: string): string {
   return value
-    .replace(/\[([^\]]+)\]\([^\)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\*\*|__/g, '')
     .replace(/`/g, '')
     .replace(/^\s*[-*+]\s+/gm, '')

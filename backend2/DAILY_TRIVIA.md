@@ -1,6 +1,6 @@
 # Daily shared trivia publishing
 
-Trivia is generated once for the UTC calendar day and stored in Firestore at `triviaDailyQuestions/{YYYY-MM-DD}`. The app's `GET /api/trivia/questions` route is read-only: it returns that published bank or `404` while publication is pending. Answer validation also uses the shared document. Browser caches are day-scoped; clients do not call Gemini and cannot trigger generation.
+Trivia uses one shared set per UTC calendar day. The `GET /api/trivia/questions` route serves the Firestore-published AI bank when present; otherwise it immediately serves the same deterministic set of 20 verified fallback questions to every user. It also serves that fallback if Firestore is temporarily unreachable, so daily play does not depend on the cron job or Gemini being available. Browser caches are day-scoped; clients do not call Gemini and cannot trigger generation. Fallback answers remain valid if the AI bank is published later that day.
 
 ## Deploy the daily job
 
@@ -10,7 +10,7 @@ Create a Render Cron Job from the `backend2` directory/repository root configura
 - Command: `npm run trivia:daily`
 - Environment: copy the backend service's `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`; add `GEMINI_API_KEY` and `GEMINI_MODEL`.
 
-The job claims a Firestore day document before generating, so retries or overlapping runs do not issue a second AI request for a published day. If Gemini fails, it publishes the existing verified fallback set for continuity. Once published, Firebase Cloud Messaging sends a push to registered devices. A failed push can be retried by rerunning the job without regenerating the bank.
+The job claims a Firestore day document before generating, so retries or overlapping runs do not issue a second AI request for a published day. If Gemini fails, it publishes the existing verified fallback set for continuity. The daily question endpoint remains usable if this job is delayed or unavailable. Once published, Firebase Cloud Messaging sends a push to registered devices. A failed push can be retried by rerunning the job without regenerating the bank.
 
 ## Enable browser push
 

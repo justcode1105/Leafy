@@ -43,6 +43,8 @@ export default function HarvestTimelineScreen({ gardenState, updateGarden, setCu
       healthScore: 76,
       datePlanted: Date.now(),
       lastWatered: Date.now(),
+      wateringDaysCount: 0,
+      lastWateringCountedDate: null,
       lastPhotoDate: null,
       photoKeys: [],
       statusFlags: ['thirsty']

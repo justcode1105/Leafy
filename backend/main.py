@@ -4,13 +4,14 @@ import hmac
 import base64
 import hashlib
 import asyncio
-from urllib.parse import quote, urlencode
-from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Header
+import time
+from collections import OrderedDict, defaultdict, deque
+from urllib.parse import quote, urlencode, urlparse
+from fastapi import Depends, FastAPI, UploadFile, File, HTTPException, Request, Header
 from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 import json
-from fastapi import HTTPException
 import random
 import httpx
 from typing import List, Dict, Any, Optional
@@ -34,10 +35,11 @@ load_dotenv(Path(__file__).with_name('.env'))
 GOOGLE_SCOPES = "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/generative-language.retriever"
 
 app = FastAPI(title="Leafy API")
-weather_cache = {}
+weather_cache = OrderedDict()
 weather_cache_updated = {}
 WEATHER_CACHE_TTL_SECONDS = 15 * 60
 WEATHER_MAX_STALE_SECONDS = 6 * 60 * 60
+WEATHER_CACHE_MAX_ENTRIES = 500
 ADMIN_CONFIG_PATH = Path(__file__).with_name("admin_config.json")
 admin_config_subscribers = set()
 DEFAULT_ADMIN_CONFIG = {
@@ -52,6 +54,125 @@ DEFAULT_ADMIN_CONFIG = {
     "avatars": [],
 }
 ADMIN_SESSION_TTL_SECONDS = 8 * 60 * 60
+
+# Must stay in sync with the locales defined in frontend/src/i18n.js.
+# Previously the API accepted zu/xh/sn/fr/es while the app only ships
+# en/nd/sh, so an admin-selected language silently fell back to English.
+SUPPORTED_LANGUAGES = {"en", "nd", "sh"}
+
+# ---- Abuse protection -------------------------------------------------
+# Identify/chat/price endpoints are paid upstream calls (Gemini, PlantNet,
+# Roboflow) or outbound scrapes, so they need an explicit budget.
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # matches the Node service's multer cap
+
+RATE_LIMIT_RULES = {
+    # path -> (max requests, window seconds)
+    "/api/admin/auth": (5, 300),
+    "/api/auth/google": (20, 300),
+    "/api/chat": (30, 300),
+    "/api/trivia": (60, 300),
+    "/api/identify": (30, 300),
+    "/herbs/identify": (30, 300),
+    "/api/herb-prices": (20, 300),
+}
+DEFAULT_RATE_LIMIT = (120, 60)
+RATE_LIMIT_MAX_TRACKED_CLIENTS = 5000
+
+_rate_limit_hits: Dict[str, deque] = defaultdict(deque)
+_rate_limit_lock = asyncio.Lock()
+
+# ---- OAuth state store ------------------------------------------------
+# Short-lived and single-use. Bounded in size and lifetime so a burst of
+# logins cannot grow this without limit.
+OAUTH_STATE_TTL_SECONDS = 600
+OAUTH_STATE_MAX_ENTRIES = 1000
+_oauth_states: "OrderedDict[str, float]" = OrderedDict()
+
+
+def _prune_oauth_states(now: float) -> None:
+    while _oauth_states:
+        oldest_key = next(iter(_oauth_states))
+        if _oauth_states[oldest_key] > now and len(_oauth_states) <= OAUTH_STATE_MAX_ENTRIES:
+            break
+        _oauth_states.pop(oldest_key, None)
+
+
+async def store_oauth_state(state: str) -> None:
+    now = time.time()
+    _oauth_states[state] = now + OAUTH_STATE_TTL_SECONDS
+    _oauth_states.move_to_end(state)
+    _prune_oauth_states(now)
+
+
+async def consume_oauth_state(state: str) -> bool:
+    """Validate and single-use a previously issued OAuth state value."""
+    async with _rate_limit_lock:
+        _prune_oauth_states(time.time())
+        expires_at = _oauth_states.pop(state, None)
+    return bool(expires_at) and expires_at > time.time()
+
+
+def _client_identifier(request: Request) -> str:
+    """Best-effort client key for rate limiting."""
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    if forwarded_for:
+        return forwarded_for.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _prune_rate_limit_clients() -> None:
+    overflow = len(_rate_limit_hits) - RATE_LIMIT_MAX_TRACKED_CLIENTS
+    if overflow <= 0:
+        return
+    oldest = sorted(_rate_limit_hits.items(), key=lambda item: item[1][0] if item[1] else 0)
+    for key, _ in oldest[:overflow]:
+        _rate_limit_hits.pop(key, None)
+
+
+async def enforce_rate_limit(request: Request) -> Optional[JSONResponse]:
+    """Return a 429 response when the caller exceeds its budget."""
+    path = request.url.path
+    limit, window = DEFAULT_RATE_LIMIT
+    for prefix, rule in RATE_LIMIT_RULES.items():
+        if path == prefix or path.startswith(f"{prefix}/"):
+            limit, window = rule
+            break
+
+    now = time.monotonic()
+    key = f"{_client_identifier(request)}:{path}"
+
+    async with _rate_limit_lock:
+        hits = _rate_limit_hits[key]
+        while hits and hits[0] <= now - window:
+            hits.popleft()
+        if len(hits) >= limit:
+            retry_after = max(1, int(window - (now - hits[0])))
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many requests. Please slow down and try again shortly."},
+                headers={"Retry-After": str(retry_after)},
+            )
+        hits.append(now)
+        _prune_rate_limit_clients()
+
+    return None
+
+
+async def enforce_upload_size(request: Request) -> Optional[JSONResponse]:
+    """Reject oversized bodies before FastAPI buffers them."""
+    declared = request.headers.get("content-length")
+    if declared is None:
+        return None
+    try:
+        size = int(declared)
+    except (TypeError, ValueError):
+        return None
+    if size <= MAX_UPLOAD_BYTES:
+        return None
+    return JSONResponse(
+        status_code=413,
+        content={"detail": "Image must be smaller than 10 MB"},
+    )
 
 
 def get_configured_admin_password() -> str:
@@ -98,7 +219,7 @@ def normalize_admin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         "maintenanceMessage": str(safe_config.get("maintenanceMessage") or DEFAULT_ADMIN_CONFIG["maintenanceMessage"]),
         "maintenanceUntil": safe_config.get("maintenanceUntil") if isinstance(safe_config.get("maintenanceUntil"), str) else "",
         "defaultTheme": "dark" if safe_config.get("defaultTheme") == "dark" else "light",
-        "defaultLanguage": safe_config.get("defaultLanguage") if safe_config.get("defaultLanguage") in {"en", "zu", "xh", "sn", "fr", "es"} else "en",
+        "defaultLanguage": safe_config.get("defaultLanguage") if safe_config.get("defaultLanguage") in SUPPORTED_LANGUAGES else "en",
         "maintenanceMode": bool(safe_config.get("maintenanceMode")),
         "slides": safe_config.get("slides") if isinstance(safe_config.get("slides"), list) else [],
         "avatars": safe_config.get("avatars") if isinstance(safe_config.get("avatars"), list) else [],
@@ -216,6 +337,7 @@ async def google_login():
         )
 
     state = secrets.token_urlsafe(32)
+    await store_oauth_state(state)
     params = urlencode({
         "client_id": config["client_id"],
         "redirect_uri": config["redirect_uri"],
@@ -229,32 +351,43 @@ async def google_login():
 
 
 @app.get("/api/auth/google/callback")
-async def google_callback(request: Request, code: Optional[str] = None, error: Optional[str] = None):
+async def google_callback(request: Request, code: Optional[str] = None, error: Optional[str] = None, state: Optional[str] = None):
     if error:
         raise HTTPException(
             status_code=400, detail=f"Google login failed: {error}")
     if not code:
         raise HTTPException(
             status_code=400, detail="Missing Google authorization code.")
+    # OAuth state is single-use; rejecting an unknown/expired value blocks
+    # login-CSRF, where an attacker starts a login they control and splices
+    # the resulting code into a victim's browser.
+    if not state or not await consume_oauth_state(state):
+        raise HTTPException(
+            status_code=400,
+            detail="This Google sign-in link is invalid or has expired. Start the sign-in again.")
 
     config = get_google_oauth_config()
     tokens = await exchange_google_code_for_tokens(code, config["redirect_uri"])
     profile = await get_google_user_profile(tokens["access_token"])
 
     frontend_origin = get_google_oauth_config()["frontend_origin"]
-    html = f"""
-    <!doctype html>
-    <html>
-      <body>
-        <script>
-          const payload = {json.dumps({
+    # The payload is embedded in a <script> block, so `</script>` inside any
+    # value (e.g. a display name) would otherwise terminate the tag early.
+    payload_json = json.dumps({
         "user": profile,
         "accessToken": tokens["access_token"],
         "refreshToken": tokens.get("refresh_token"),
         "expiresIn": tokens.get("expires_in", 3600),
         "tokenType": tokens.get("token_type", "Bearer")
-    })};
-          const targetOrigin = {json.dumps(frontend_origin)};
+    }).replace("</", "<\\/")
+    origin_json = json.dumps(frontend_origin).replace("</", "<\\/")
+    html = f"""
+    <!doctype html>
+    <html>
+      <body>
+        <script>
+          const payload = {payload_json};
+          const targetOrigin = {origin_json};
           if (window.opener) {{
             window.opener.postMessage({{ type: 'google-auth-success', payload }}, targetOrigin);
           }}
@@ -364,12 +497,76 @@ class ChatRequest(BaseModel):
 
 # ==================== IN-MEMORY STORAGE ====================
 # This will reset on server restart - for production, use a database
-GARDENS = []
-USER_PROFILE = {}
+GARDENS_BY_USER: Dict[str, List[dict]] = {}
+USER_PROFILE_BY_USER: Dict[str, dict] = {}
+MAX_GARDENS_PER_USER = 25
+MAX_PLANTS_PER_GARDEN = 500
+
+_google_subject_cache: "OrderedDict[str, tuple[str, float]]" = OrderedDict()
+GOOGLE_SUBJECT_CACHE_TTL_SECONDS = 3600
+GOOGLE_SUBJECT_CACHE_MAX_ENTRIES = 2000
+
+
+async def _lookup_google_subject(token: str) -> str:
+    """Return the stable Google `sub` for an access token, or ''."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+        if response.status_code != 200:
+            return ""
+        subject = response.json().get("sub")
+        return str(subject) if subject else ""
+    except (httpx.HTTPError, ValueError):
+        return ""
+
+
+async def resolve_user_key(authorization: Optional[str] = Header(None)) -> str:
+    """Identify the caller so gardens and profiles are never shared globally.
+
+    An earlier version stored every garden in one module-level list with no
+    auth, so any client could read or overwrite any other user's garden.
+
+    The key is the Google `sub` when it can be resolved, so a user's gardens
+    survive an access-token refresh. Otherwise it falls back to a salted
+    digest of the token itself, which is still stable for that token and
+    stores no recoverable credential.
+    """
+    token = (authorization or "").strip()
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Sign in to sync your garden across devices.")
+
+    now = time.monotonic()
+    cached = _google_subject_cache.get(token)
+    subject = ""
+    if cached and cached[1] > now:
+        _google_subject_cache.move_to_end(token)
+        subject = cached[0]
+    else:
+        subject = await _lookup_google_subject(token)
+        if subject:
+            _google_subject_cache[token] = (
+                subject, now + GOOGLE_SUBJECT_CACHE_TTL_SECONDS)
+            _google_subject_cache.move_to_end(token)
+            while len(_google_subject_cache) > GOOGLE_SUBJECT_CACHE_MAX_ENTRIES:
+                _google_subject_cache.popitem(last=False)
+
+    if subject:
+        return f"user:{subject}"
+    return f"token:{hashlib.sha256(token.encode('utf-8')).hexdigest()}"
 
 # ==================== CORS CONFIGURATION ====================
 
-# Allow the production site plus Vercel preview deployments and local development.
+# Strict allowlist. An earlier `*.vercel.app` regex (combined with
+# allow_credentials) let ANY Vercel deployment -- including unrelated forks
+# and preview builds -- make credentialed cross-origin calls to this API.
+# Add non-default frontends explicitly via ALLOWED_ORIGINS instead.
 frontend_origins = {
     os.getenv("FRONTEND_URL", "http://localhost:5174").rstrip("/"),
     "https://leafyzw.vercel.app",
@@ -382,15 +579,53 @@ frontend_origins = {
     "http://localhost:4173",
 }
 
+def _parse_allowed_origins(raw: str) -> set:
+    """Parse a comma-separated ALLOWED_ORIGINS value into an origin set.
+
+    Each entry must be an absolute http(s) origin so a typo cannot silently
+    widen (or break) the CORS policy at runtime.
+    """
+    origins = set()
+    for entry in raw.split(","):
+        origin = entry.strip().rstrip("/")
+        if not origin:
+            continue
+        parsed = urlparse(origin)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError(
+                f"ALLOWED_ORIGINS must list absolute http(s) origins; got {origin!r}")
+        origins.add(origin)
+    return origins
+
+
+frontend_origins |= _parse_allowed_origins(os.getenv("ALLOWED_ORIGINS", ""))
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(frontend_origins),
-    allow_origin_regex=r"^https://([a-zA-Z0-9-]+\.)*vercel\.app$|^https?://(localhost|127\.0\.0\.1):(3000|4173|5173|5174)$",
+    allow_origins=sorted(frontend_origins),
+    allow_origin_regex=None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def guard_expensive_endpoints(request: Request, call_next):
+    """Rate-limit requests and reject oversized uploads before they reach a
+    route handler, so a client cannot exhaust the paid upstream providers."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        upload_rejection = await enforce_upload_size(request)
+        if upload_rejection is not None:
+            return upload_rejection
+
+    rate_rejection = await enforce_rate_limit(request)
+    if rate_rejection is not None:
+        return rate_rejection
+
+    return await call_next(request)
 
 
 @app.get("/api/admin/config")
@@ -461,12 +696,19 @@ async def get_weather(latitude: float = -17.8252, longitude: float = 31.0335):
     cached_weather = weather_cache.get(cache_key)
     cache_age = now - weather_cache_updated.get(cache_key, 0)
     if cached_weather and cache_age < WEATHER_CACHE_TTL_SECONDS:
+        weather_cache.move_to_end(cache_key)
         return {**cached_weather, "cached": True}
 
     def cache_result(weather_data: Dict[str, Any]) -> Dict[str, Any]:
         weather_data["cached"] = False
         weather_data["fetched_at"] = datetime.now(timezone.utc).isoformat()
+        # Evict least-recently-used entries so the cache cannot grow without
+        # bound when many distinct coordinates are requested.
         weather_cache[cache_key] = weather_data
+        weather_cache.move_to_end(cache_key)
+        while len(weather_cache) > WEATHER_CACHE_MAX_ENTRIES:
+            evicted_key, _ = weather_cache.popitem(last=False)
+            weather_cache_updated.pop(evicted_key, None)
         weather_cache_updated[cache_key] = datetime.now(
             timezone.utc).timestamp()
         return weather_data
@@ -657,16 +899,14 @@ async def get_herb_prices(query: str = ""):
 
 
 @app.get("/garden")
-async def get_gardens():
-    """Return all gardens in the current in-memory session."""
-    return GARDENS
+async def get_gardens(user_key: str = Depends(resolve_user_key)):
+    """Return the gardens belonging to the authenticated caller."""
+    return GARDENS_BY_USER.get(user_key, [])
 
 
 @app.post("/garden")
-async def save_gardens(garden_data: dict):
+async def save_gardens(garden_data: dict, user_key: str = Depends(resolve_user_key)):
     """Create or replace gardens from either a garden or garden state payload."""
-    global GARDENS
-
     gardens = garden_data.get("gardens") if isinstance(
         garden_data, dict) else None
     if gardens is None:
@@ -674,52 +914,58 @@ async def save_gardens(garden_data: dict):
 
     valid_gardens = [garden for garden in gardens if isinstance(
         garden, dict) and garden.get("id")]
+    if not valid_gardens:
+        return GARDENS_BY_USER.get(user_key, [])
+
+    owned = GARDENS_BY_USER.setdefault(user_key, [])
     for garden in valid_gardens:
         existing_index = next((i for i, item in enumerate(
-            GARDENS) if item["id"] == garden["id"]), None)
+            owned) if item["id"] == garden["id"]), None)
         if existing_index is None:
-            GARDENS.append(garden)
+            if len(owned) >= MAX_GARDENS_PER_USER:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"You can keep at most {MAX_GARDENS_PER_USER} gardens.")
+            owned.append(garden)
         else:
-            GARDENS[existing_index] = {**GARDENS[existing_index], **garden}
+            owned[existing_index] = {**owned[existing_index], **garden}
 
-    return GARDENS
+    return owned
 
 
 @app.get("/garden/{garden_id}")
-async def get_garden(garden_id: str):
-    garden = next((item for item in GARDENS if item["id"] == garden_id), None)
+async def get_garden(garden_id: str, user_key: str = Depends(resolve_user_key)):
+    owned = GARDENS_BY_USER.get(user_key, [])
+    garden = next((item for item in owned if item["id"] == garden_id), None)
     if garden is None:
         raise HTTPException(status_code=404, detail="Garden not found")
     return garden
 
 
 @app.put("/garden/{garden_id}")
-async def update_garden(garden_id: str, garden_data: dict):
+async def update_garden(garden_id: str, garden_data: dict, user_key: str = Depends(resolve_user_key)):
     """Update an entire garden"""
-    global GARDENS
+    owned = GARDENS_BY_USER.get(user_key, [])
 
-    # Find the garden
     garden_index = next((i for i, g in enumerate(
-        GARDENS) if g["id"] == garden_id), None)
+        owned) if g["id"] == garden_id), None)
     if garden_index is None:
         raise HTTPException(status_code=404, detail="Garden not found")
 
-    # Update the garden
-    GARDENS[garden_index] = {
-        **GARDENS[garden_index],
+    owned[garden_index] = {
+        **owned[garden_index],
         **garden_data,
         "id": garden_id  # Preserve the ID
     }
 
-    return {"message": "Garden updated successfully", "garden": GARDENS[garden_index]}
-
-# Also fix the POST /garden/{garden_id}/plants endpoint to handle the plant data correctly
+    return {"message": "Garden updated successfully", "garden": owned[garden_index]}
 
 
 @app.post("/garden/{garden_id}/plants")
-async def add_plant(garden_id: str, plant_data: dict):
+async def add_plant(garden_id: str, plant_data: dict, user_key: str = Depends(resolve_user_key)):
     """Add a plant to a garden"""
-    garden = next((g for g in GARDENS if g["id"] == garden_id), None)
+    owned = GARDENS_BY_USER.get(user_key, [])
+    garden = next((g for g in owned if g["id"] == garden_id), None)
     if not garden:
         raise HTTPException(status_code=404, detail="Garden not found")
 
@@ -727,19 +973,26 @@ async def add_plant(garden_id: str, plant_data: dict):
     if "id" not in plant_data or not plant_data["id"]:
         plant_data["id"] = f"plant-{len(garden['plants']) + 1}-{int(datetime.now().timestamp())}"
 
-    garden["plants"].append(plant_data)
+    plants = garden.setdefault("plants", [])
+    if len(plants) >= MAX_PLANTS_PER_GARDEN:
+        raise HTTPException(
+            status_code=400,
+            detail=f"A garden can hold at most {MAX_PLANTS_PER_GARDEN} plants.")
+
+    plants.append(plant_data)
     return {"message": "Plant added successfully", "plant": plant_data}
 
 
 @app.get("/user/profile")
-async def get_profile():
-    return {"success": True, "profile": USER_PROFILE}
+async def get_profile(user_key: str = Depends(resolve_user_key)):
+    return {"success": True, "profile": USER_PROFILE_BY_USER.get(user_key, {})}
 
 
 @app.put("/user/profile")
-async def update_profile(profile_data: dict):
-    USER_PROFILE.update(profile_data)
-    return {"success": True, "profile": USER_PROFILE}
+async def update_profile(profile_data: dict, user_key: str = Depends(resolve_user_key)):
+    profile = USER_PROFILE_BY_USER.setdefault(user_key, {})
+    profile.update(profile_data)
+    return {"success": True, "profile": profile}
 
 # ==================== GROWING CONDITIONS ENDPOINTS ====================
 

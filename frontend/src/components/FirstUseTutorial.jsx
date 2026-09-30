@@ -74,28 +74,34 @@ export default function FirstUseTutorial({ setCurrentScreen }) {
           ))}
         </div>
 
-        {step.title === 'Open the 3D garden view' && (
-          <div className="tutorial-fab-demo" aria-hidden="true">
-            <div className="tutorial-fab-spot" />
-            <div className="tutorial-fab-button">
-              <img
-                src={garden3DIcon}
-                alt="Offline 3D view icon"
-                style={{ width: '24px', height: '24px', objectFit: 'contain' }}
-              />
+        <div className="tutorial-body">
+          {step.title === 'Open the 3D garden view' && (
+            <div className="tutorial-fab-demo" aria-hidden="true">
+              <div className="tutorial-fab-spot" />
+              <div className="tutorial-fab-button">
+                <img
+                  src={garden3DIcon}
+                  alt="Offline 3D view icon"
+                  style={{ width: '24px', height: '24px', objectFit: 'contain' }}
+                />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <div className="tutorial-step-number">{step.number}</div>
-        <h1 id="tutorial-title">{step.title}</h1>
-        <p>{step.description}</p>
+          <div className="tutorial-step-number">{step.number}</div>
+          <h1 id="tutorial-title">{step.title}</h1>
+          <p>{step.description}</p>
+        </div>
 
         <div className="tutorial-actions">
-          {stepIndex > 0 && (
+          {stepIndex > 0 ? (
             <button type="button" className="tutorial-back app-back-button" onClick={() => setStepIndex((current) => current - 1)}>
               Back
             </button>
+          ) : (
+            /* Reserves the Back slot on the first step so the action row keeps an
+               identical width and the Continue button never shifts sideways. */
+            <span className="tutorial-back app-back-button tutorial-back-placeholder" aria-hidden="true" />
           )}
           <button type="button" className="tutorial-primary" onClick={handleAction}>
             {step.action}

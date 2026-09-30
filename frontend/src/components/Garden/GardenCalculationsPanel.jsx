@@ -4,6 +4,7 @@ import {
   calculateMeasuredYield,
   calculateSoilMoisture,
 } from '../../utils/gardenCalculations';
+import { createRecordId } from '../../hooks/useStableNow';
 import './GardenCalculationsPanel.css';
 
 const format = (value, digits = 2) => Number.isFinite(value) ? value.toFixed(digits) : '—';
@@ -59,7 +60,7 @@ export default function GardenCalculationsPanel({ garden, saveGardenData }) {
   const recordHarvest = () => {
     if (!measuredYield) return;
     const record = {
-      id: globalThis.crypto?.randomUUID?.() || `${Date.now()}`,
+      id: createRecordId(),
       harvestKg: Number(harvestKg),
       areaM2: Number(areaM2),
       ...measuredYield,

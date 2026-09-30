@@ -100,8 +100,13 @@ cd backend2 && npm start
 
 ## API Notes
 
+- **Garden and profile sync require a signed-in user.** The `/garden` and
+  `/user/profile` endpoints scope stored data to the caller's Google account.
+  Unauthenticated requests are rejected with `401`. Guest and exploration-trial
+  users keep their data locally on the device and do not sync.
 - FastAPI stores garden and profile data in memory, so those values reset when
-  the process restarts.
+  the process restarts. The data is still partitioned per account, so one
+  user can never read or overwrite another's garden.
 - Garden search combines curated African and Western herb profiles with the
   global iNaturalist plant taxonomy API; the PWA keeps an offline subset.
   Remote taxonomy records do not claim unverified medicinal or growing
@@ -110,18 +115,45 @@ cd backend2 && npm start
   `PRICE_SOURCES_JSON` or the retailer URL variables in `backend/.env`.
 - The Node analysis endpoints requiring history or profile data expect a
   Firebase bearer token.
+- Both services rate-limit their endpoints. The Node service throttles
+  identification and analysis; the FastAPI service applies tighter limits to
+  admin login, chat, and identification. Expect `429` with a `Retry-After`
+  header when a budget is exhausted.
+- Uploads are capped at 10 MB in both services.
+- CORS uses a strict allowlist. `FRONTEND_URL` sets the primary frontend, and
+  `ALLOWED_ORIGINS` adds staging or preview origins as a comma-separated list.
 - Daily trivia is generated once by the backend cron job and shared from
   Firestore. Configure its Render schedule, server-side `GEMINI_API_KEY`, and
   frontend Firebase Web Push key as described in [backend2/DAILY_TRIVIA.md](backend2/DAILY_TRIVIA.md).
+
+## Tests and Checks
+
+```bash
+# FastAPI service
+cd backend && python -m pytest
+
+# Node service
+cd backend2 && npm test
+
+# Frontend
+cd frontend && npm test
+cd frontend && npm run lint
+cd frontend && npm run build
+```
+
+GitHub Actions runs all of the above on every push and pull request to `main`
+(see `.github/workflows/ci.yml`).
 
 ## Project Layout
 
 ```text
 Leafy/
-├── frontend/                         React/Vite PWA
-├── backend/                          FastAPI API
-├── backend2/                         Node analysis/history API
-└── docs/                             Project documentation
+├── .github/workflows/ci.yml    CI for all three services
+├── frontend/                    React/Vite PWA
+├── backend/                     FastAPI API
+├── backend2/                    Node analysis/history API
+├── shared/                      Data shared between services
+└── docs/                        Project documentation
 ```
 
 ## Safety

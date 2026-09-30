@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import './styles/LoadingScreen.css';
 import API_CONFIG from '../config/api.config';
 import { getOfflineHerbList } from '../services/offlineData';
+import { getAuthToken } from '../services/googleAuthService';
 
 const API_BASE_URL = `${API_CONFIG.baseURL}/api`;
 
@@ -121,7 +122,7 @@ export default function LoadingScreen({ herbImage, setResultData, setCurrentScre
     setErrorMessage(null);
     const formData = new FormData();
     formData.append('file', herbImage);
-    const accessToken = localStorage.getItem('leafy_google_access_token') || localStorage.getItem('leafy_auth_token');
+    const accessToken = getAuthToken();
 
     try {
       const response = await fetch(`${API_BASE_URL}/identify`, {

@@ -3,6 +3,7 @@ import logo1 from '../assets/logo.png';
 import { calculatePlantGrowth, formatGrowthTimeLeft } from '../utils/plantGrowth';
 import { calculatePlantHealth, formatWateringStatus, getWateringStatus } from '../utils/plantCare';
 import { t } from '../i18n';
+import { useStableNow } from '../hooks/useStableNow';
 import './styles/GardenInsightsScreen.css';
 
 const buildAvatarUrl = (seed) => `/avatars/${seed || 'felix'}.svg`;
@@ -16,7 +17,9 @@ export default function GardenInsightsScreen({ gardenState, userName, userAvatar
       : gardenState?.plants || []
   ), [gardenState]);
 
-  const now = Date.now();
+  // One timestamp per render keeps growth/watering figures consistent within
+  // a single paint instead of drifting between calls.
+  const now = useStableNow();
   const growingPlants = plants.map((plant) => ({
     plant,
     growth: calculatePlantGrowth(plant, now),

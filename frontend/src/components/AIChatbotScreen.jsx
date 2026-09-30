@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import './styles/AIChatbotScreen.css';
 import API_CONFIG from '../config/api.config';
-import { readGoogleAuthState, refreshGoogleAccessToken } from '../services/googleAuthService';
+import { readGoogleAuthState, refreshGoogleAccessToken, getAuthToken } from '../services/googleAuthService';
 import { t } from '../i18n';
 
 const initialMessages = [
@@ -85,7 +85,7 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
       };
 
       let auth = readGoogleAuthState();
-      let accessToken = auth.accessToken || localStorage.getItem('leafy_auth_token') || '';
+      let accessToken = auth.accessToken || getAuthToken() || '';
       let { response, payload } = await requestChat(accessToken);
 
       if (response.status === 401 && auth.refreshToken) {
@@ -93,7 +93,7 @@ export default function AIChatbotScreen({ userName = 'friend', setCurrentScreen,
           accessToken = await refreshGoogleAccessToken();
           ({ response, payload } = await requestChat(accessToken));
         } catch (refreshError) {
-          throw new Error('Your Google sign-in has expired. Please sign in again to use the garden assistant.');
+          throw new Error('Your Google sign-in has expired. Please sign in again to use the garden assistant.', { cause: refreshError });
         }
       }
 

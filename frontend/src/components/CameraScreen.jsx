@@ -7,6 +7,22 @@ export default function CameraScreen({ setHerbImage, setCurrentScreen, language 
   const [mediaStream, setMediaStream] = useState(null);
   const [preview, setPreview] = useState(null);
   const [capturedFile, setCapturedFile] = useState(null);
+  // Holds the live stream so the unmount cleanup can stop the tracks. The
+  // cleanup previously closed over the first-render `mediaStream` (null), so
+  // the camera was never actually released when leaving the screen.
+  const streamRef = useRef(null);
+
+  const stopCameraStream = () => {
+    const stream = streamRef.current;
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      setMediaStream(null);
+    }
+  };
 
   const startCamera = async () => {
     try {
@@ -15,6 +31,7 @@ export default function CameraScreen({ setHerbImage, setCurrentScreen, language 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
+      streamRef.current = stream;
       setMediaStream(stream);
     } catch (err) {
       console.error("Error accessing camera: ", err);
@@ -24,18 +41,39 @@ export default function CameraScreen({ setHerbImage, setCurrentScreen, language 
   };
 
   useEffect(() => {
-    startCamera();
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const constraints = { video: { facingMode: 'environment' } };
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        // The component may unmount while permission is still pending.
+        if (cancelled) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+        streamRef.current = stream;
+        setMediaStream(stream);
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Error accessing camera: ", err);
+        alert(t('camera_access_error', language));
+        setCurrentScreen('main');
+      }
+    })();
+
     return () => {
-      stopCameraStream();
+      cancelled = true;
+      const stream = streamRef.current;
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+      }
     };
   }, []);
-
-  const stopCameraStream = () => {
-    if (mediaStream) {
-      mediaStream.getTracks().forEach(track => track.stop());
-      setMediaStream(null);
-    }
-  };
 
   const capturePhoto = () => {
     const video = videoRef.current;

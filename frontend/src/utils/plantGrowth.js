@@ -51,15 +51,16 @@ export function calculatePlantGrowth(plant, now = Date.now()) {
     : 0;
   const setback = ((overdueWaterDays * 50) + (overdueWeedingDays * 100)) / duration.maximumDays;
   const progress = Math.max(0, Math.min(100, biologicalProgress * (health / 100) - setback));
-  const daysRemainingMinimum = duration.minimumDays ? Math.max(0, duration.minimumDays * (1 - progress / 100)) : null;
-  const daysRemainingMaximum = Math.max(0, duration.maximumDays * (1 - progress / 100));
+  const daysRemainingMinimum = duration.minimumDays ? Math.max(0, duration.minimumDays - ageDays) : null;
+  const daysRemainingMaximum = Math.max(0, duration.maximumDays - ageDays);
+  const ready = ageDays >= duration.maximumDays;
 
   return {
-    progress,
+    progress: ready ? 100 : progress,
     ageDays,
     daysRemainingMinimum,
     daysRemainingMaximum,
-    ready: progress >= 100,
+    ready,
     duration,
     hasData: true,
     status: 'ready'

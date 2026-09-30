@@ -1,3 +1,5 @@
+import { LANGUAGES } from '../i18n';
+
 const DEFAULT_SLIDES = [
   {
     id: 'zumbani',
@@ -60,6 +62,13 @@ const cloneDefaultConfig = () => ({
 
 let currentAdminConfig = cloneDefaultConfig();
 
+// Derive the supported set from the translation catalogue so a language can
+// never be offered in the admin panel without translations existing for it.
+// Previously this list was hardcoded to zu/xh/sn/fr/es while i18n.js only
+// defined en/nd/sh, so the two real local languages were unselectable and the
+// selectable ones silently rendered English.
+const SUPPORTED_LANGUAGES = Object.keys(LANGUAGES);
+
 const normalizeAvatarEntry = (avatar, fallbackId = 'felix') => {
   if (typeof avatar === 'string') {
     const value = avatar.trim();
@@ -98,7 +107,7 @@ const normalizeSlides = (slides = DEFAULT_SLIDES) => {
 export const normalizeAdminConfig = (config) => {
   const safeConfig = config && typeof config === 'object' ? config : {};
   const normalTheme = safeConfig.defaultTheme === 'dark' ? 'dark' : 'light';
-  const normalLanguage = ['en', 'zu', 'xh', 'sn', 'fr', 'es'].includes(safeConfig.defaultLanguage)
+  const normalLanguage = SUPPORTED_LANGUAGES.includes(safeConfig.defaultLanguage)
     ? safeConfig.defaultLanguage
     : 'en';
 

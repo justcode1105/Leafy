@@ -1,10 +1,11 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import './GardenDashboard.css';
 import WeatherWidget from './WeatherWidget';
 import garden3DIcon from '../../assets/garden-3d-offline.svg';
 import { t } from '../../i18n';
 import { calculatePlantGrowth, formatGrowthTimeLeft } from '../../utils/plantGrowth';
-import { calculatePlantHealth, formatWateringStatus, getSnapshotStatus, getWateringStatus } from '../../utils/plantCare';
+import { applyRainfallToPlants, calculatePlantHealth, formatWateringStatus, getSnapshotStatus, getWateringStatus, isRainLikely, isRainObserved, recordWatering } from '../../utils/plantCare';
 import { createDefaultGarden } from '../../utils/gardenDefaults';
 
 function getGrowthStage(progress, language = 'en') {
@@ -33,6 +34,15 @@ function getOpenGardenSlots(garden) {
   })).filter(({ row, col }) => !occupied.has(`${row}:${col}`));
 }
 
+function createUniqueId(prefix) {
+  return globalThis.crypto?.randomUUID?.() || `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function cloneGardenData(garden) {
+  if (typeof structuredClone === 'function') return structuredClone(garden);
+  return JSON.parse(JSON.stringify(garden));
+}
+
 export default function GardenDashboard({ gardenState, updateGarden, setCurrentScreen, setActivePlantIndex, setGardenSetupMode, language = 'en' }) {
   const [activeTab, setActiveTab] = useState('grid');
   const [weather, setWeather] = useState(null);
@@ -43,6 +53,8 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
   const [duplicatePlantIndex, setDuplicatePlantIndex] = useState(null);
   const [duplicateGardenIndex, setDuplicateGardenIndex] = useState(0);
   const [duplicatePosition, setDuplicatePosition] = useState('');
+  const [isDuplicateGardenOpen, setIsDuplicateGardenOpen] = useState(false);
+  const [duplicateGardenName, setDuplicateGardenName] = useState('');
   const [newNoteText, setNewNoteText] = useState('');
   const [plantSearchQuery, setPlantSearchQuery] = useState('');
   const [currentTime, setCurrentTime] = useState(() => Date.now());
@@ -57,17 +69,6 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
     const refreshTimer = setInterval(() => setCurrentTime(Date.now()), 60 * 1000);
     return () => clearInterval(refreshTimer);
   }, []);
-
-  useEffect(() => {
-    if (mobileOptionsPlantIndex === null) return undefined;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [mobileOptionsPlantIndex]);
 
   useEffect(() => {
     let cancelled = false;
@@ -173,8 +174,17 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
 
   const handleWeatherChange = useCallback((data) => setWeather(data), []);
 
-  const rainExpected = (weather?.rainProbToday ?? 0) >= 50;
+  const rainExpected = isRainLikely(weather);
+  // Only *observed* rain may be credited as a watering day. A forecast merely
+  // suppresses the task; crediting it would inflate the counter for rain that
+  // never fell.
+  const rainObserved = isRainObserved(weather);
   const isNight = weather ? !weather.isDay : false;
+  // Keyed on the local calendar day so repeated weather refreshes within the
+  // same day cannot credit a second day. recordRainfall also guards per plant.
+  const rainObservationId = rainObserved
+    ? new Date(currentTime).toLocaleDateString()
+    : null;
 
   const updateActiveGarden = (nextGarden) => {
     const nextGardens = [...gardens];
@@ -222,18 +232,29 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
     });
   }, [safePlants, gridRows, gridCols]);
 
+  useEffect(() => {
+    if (!rainObserved || !rainObservationId) return;
+    if (!gardens.some((garden) => garden?.lastRainObservationId !== rainObservationId)) return;
+
+    const nextGardens = gardens.map((garden) => (
+      garden?.lastRainObservationId === rainObservationId
+        ? garden
+        : {
+            ...garden,
+            plants: applyRainfallToPlants(garden?.plants || [], currentTime, { observed: true }),
+            lastRainObservationId: rainObservationId
+          }
+    ));
+    updateGarden({ ...gardenState, activeGardenIndex, gardens: nextGardens });
+  }, [activeGardenIndex, currentTime, gardenState, gardens, rainObserved, rainObservationId, updateGarden]);
+
   const executeWaterPlant = (index) => {
     const plants = [...normalizedPlants];
     const plant = plants[index];
     if (!plant) return;
 
     const now = Date.now();
-    const previousWatered = plant.lastWatered || plant.datePlanted || now;
-    const daysElapsedSinceWater = Math.max(1, Math.floor((now - previousWatered) / (1000 * 3600 * 24)));
-
-    plant.lastWatered = now;
-    plant.daysWateredCount = (plant.daysWateredCount || 0) + daysElapsedSinceWater;
-    plant.statusFlags = (plant.statusFlags || []).filter(f => f !== 'thirsty');
+    plants[index] = recordWatering(plant, now);
 
     updateActiveGarden({ ...activeGarden, plants });
     setSnapshotPrompt(null);
@@ -248,7 +269,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
 
     const now = Date.now();
 
-    const wateringStatus = getWateringStatus(plant, now);
+    const wateringStatus = getWateringStatus(plant, now, weather);
     if (!wateringStatus.due) {
       alert(`${plant.name || 'This plant'} does not need watering yet. ${formatWateringStatus(wateringStatus)}.`);
       return;
@@ -269,15 +290,8 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
   const handleWaterAll = () => {
     const now = Date.now();
     const plants = normalizedPlants.map((plant) => {
-      if (!getWateringStatus(plant, now).due) return plant;
-      const previousWatered = plant.lastWatered || plant.datePlanted || now;
-      const daysElapsedSinceWater = Math.max(1, Math.floor((now - previousWatered) / (1000 * 3600 * 24)));
-      return {
-        ...plant,
-        lastWatered: now,
-        daysWateredCount: (plant.daysWateredCount || 0) + daysElapsedSinceWater,
-        statusFlags: (plant.statusFlags || []).filter((flag) => flag !== 'thirsty')
-      };
+      if (!getWateringStatus(plant, now, weather).due) return plant;
+      return recordWatering(plant, now);
     });
     updateActiveGarden({ ...activeGarden, plants });
   };
@@ -313,6 +327,47 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
       activeGardenIndex: nextActiveIndex,
       gardens: nextGardens
     });
+  };
+
+  const openDuplicateGardenDialog = () => {
+    const baseName = `${activeGarden.name || t('garden', language)} (${t('copy', language)})`;
+    let suggestedName = baseName;
+    let copyNumber = 2;
+    while (gardens.some((garden) => (garden.name || '').toLocaleLowerCase() === suggestedName.toLocaleLowerCase())) {
+      suggestedName = `${baseName} ${copyNumber}`;
+      copyNumber += 1;
+    }
+    setDuplicateGardenName(suggestedName);
+    setIsDuplicateGardenOpen(true);
+  };
+
+  const handleDuplicateGarden = () => {
+    const nextName = duplicateGardenName.trim();
+    if (!nextName) return;
+
+    const sourceGarden = cloneGardenData(activeGarden);
+    const copiedPlants = (sourceGarden.plants || []).map((plant) => {
+      const copiedPlant = { ...plant, id: createUniqueId('plant') };
+      delete copiedPlant._id;
+      if (Array.isArray(copiedPlant.notes)) {
+        copiedPlant.notes = copiedPlant.notes.map((note) => ({ ...note, id: createUniqueId('note') }));
+      }
+      return copiedPlant;
+    });
+    const newGarden = {
+      ...sourceGarden,
+      id: createUniqueId('garden'),
+      name: nextName,
+      plants: copiedPlants
+    };
+    delete newGarden._id;
+
+    updateGarden({
+      ...gardenState,
+      activeGardenIndex: gardens.length,
+      gardens: [...gardens, newGarden]
+    });
+    setIsDuplicateGardenOpen(false);
   };
 
   const handleAddNote = (index) => {
@@ -383,7 +438,8 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
       health: 100,
       progress: 0,
       ready: false,
-      daysWateredCount: 0,
+      wateringDaysCount: 0,
+      lastWateringCountedDate: null,
       daysWeededCount: 0,
       statusFlags: [],
       notes: []
@@ -463,6 +519,15 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
     ? `${rainExpected ? 'weather-rain' : ''} ${isNight ? 'weather-night' : 'weather-day'}`.trim()
     : '';
 
+  // Derived once for the portaled mobile options sheet. The sheet is rendered
+  // outside the plot grid so it is no longer trapped inside the scrollable,
+  // weather-filtered .virtual-plot-canvas (a `filter` ancestor becomes the
+  // containing block for `position: fixed` and forced a full reflow on tap).
+  const activeOptionsPlant = mobileOptionsPlantIndex === null ? null : normalizedPlants[mobileOptionsPlantIndex] || null;
+  const activeOptionsReady = activeOptionsPlant
+    ? calculatePlantGrowth(activeOptionsPlant, currentTime).ready
+    : false;
+
   return (
     <div className={`garden-dashboard-container ${isVertical ? 'layout-vertical-wall' : 'layout-horizontal-ground'}`}>
       <header className="dashboard-header">
@@ -473,6 +538,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
             setGardenSetupMode('plant');
             setCurrentScreen('garden_setup');
           }}>{t('add_plant', language)}</button>
+          <button type="button" className="secondary-btn" onClick={openDuplicateGardenDialog}>{t('duplicate_garden', language)}</button>
           <button type="button" className="secondary-btn" onClick={() => {
             const nextGardenIndex = gardens.length;
             const nextGarden = createDefaultGarden({
@@ -611,6 +677,29 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
         </div>
       )}
 
+      {isDuplicateGardenOpen && (
+        <div className="garden-photo-modal-backdrop" onClick={() => setIsDuplicateGardenOpen(false)}>
+          <div className="garden-photo-modal duplicate-plant-modal" role="dialog" aria-modal="true" aria-labelledby="duplicate-garden-title" onClick={(event) => event.stopPropagation()}>
+            <h3 id="duplicate-garden-title">{t('duplicate_garden', language)}</h3>
+            <p>{t('duplicate_garden_description', language)}</p>
+            <label className="duplicate-plant-field">
+              {t('garden_name', language)}
+              <input
+                type="text"
+                value={duplicateGardenName}
+                onChange={(event) => setDuplicateGardenName(event.target.value)}
+                maxLength={60}
+                autoFocus
+              />
+            </label>
+            <div className="garden-photo-modal-actions">
+              <button type="button" className="modal-secondary" onClick={() => setIsDuplicateGardenOpen(false)}>{t('cancel', language)}</button>
+              <button type="button" className="modal-primary" onClick={handleDuplicateGarden} disabled={!duplicateGardenName.trim()}>{t('duplicate_garden', language)}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeNotePlantIndex !== null && (
         <div className="garden-photo-modal-backdrop" onClick={() => setActiveNotePlantIndex(null)}>
           <div className="garden-photo-modal" onClick={(e) => e.stopPropagation()}>
@@ -687,10 +776,10 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
             const hasIssues = flags.includes('disease') || flags.includes('rot');
             const stage = getGrowthStage(plantProgress, language);
             const health = calculatePlantHealth(plant, weather, currentTime);
-            const wateringStatus = getWateringStatus(plant, currentTime);
+            const wateringStatus = getWateringStatus(plant, currentTime, weather);
             const wilted = health < 40;
 
-            const daysWateredTotal = plant.daysWateredCount || 0;
+            const daysWateredTotal = plant.wateringDaysCount || 0;
             const daysWeededTotal = plant.daysWeededCount || 0;
 
             return (
@@ -734,7 +823,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
                     </div>
                   </div>
                   <div className="care-stats-text">
-                    {formatWateringStatus(wateringStatus)} | {t('watered', language)}: {daysWateredTotal} {daysWateredTotal !== 1 ? t('days', language) : t('day', language)} | {t('weeded', language)}: {daysWeededTotal} {daysWeededTotal !== 1 ? t('days', language) : t('day', language)}
+                    {formatWateringStatus(wateringStatus)} | {t('watered', language)}: {daysWateredTotal} {daysWateredTotal !== 1 ? t('days', language) : t('day', language)} | {t('weeded', language)}: {daysWeededTotal} {daysWeededTotal !== 1 ? t('days', language) : t('day', language)}{(plant.rainDaysCount || 0) > 0 ? ` | 🌧️ ${plant.rainDaysCount}` : ''}
                   </div>
                 </div>
 
@@ -770,45 +859,6 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
                 >
                   {t('options', language)}
                 </button>
-
-                {mobileOptionsPlantIndex === plantIndex && (
-                  <div className="mobile-options-dialog" role="presentation" onClick={() => setMobileOptionsPlantIndex(null)}>
-                    <div className="mobile-options-panel" role="dialog" aria-modal="true" aria-labelledby={`plant-options-${plantIndex}`} onClick={(event) => event.stopPropagation()}>
-                      <div className="mobile-options-header">
-                        <div>
-                          <span>{t('options', language)}</span>
-                          <h3 id={`plant-options-${plantIndex}`}>{plant.name || 'Herb'}</h3>
-                        </div>
-                        <button type="button" className="mobile-options-close" onClick={() => setMobileOptionsPlantIndex(null)} aria-label={t('close', language)}>&times;</button>
-                      </div>
-                      {mobileActionFeedback && (
-                        <div className="mobile-action-feedback" role="status">{mobileActionFeedback}</div>
-                      )}
-                      <div className="mobile-dialog-actions">
-                        <div className="plot-actions">
-                          {isReady ? (
-                            <button type="button" className="action-btn harvest" onClick={(e) => handleHarvestPlant(plantIndex, e)}>{t('harvest', language)}</button>
-                          ) : (
-                            <>
-                              <button type="button" className="action-btn water" onClick={(e) => handleWater(plantIndex, e)}>
-                                {rainExpected ? t('skip', language) : t('water', language)}
-                              </button>
-                              <button type="button" className="action-btn weed" onClick={(e) => handleLogMaintenance(plantIndex, 'weed', e)}>{t('weed', language)}</button>
-                            </>
-                          )}
-                          <button type="button" className="action-btn note" onClick={(e) => { e.stopPropagation(); setActiveNotePlantIndex(plantIndex); setMobileOptionsPlantIndex(null); }}>{t('notes', language)}</button>
-                          <button type="button" className="action-btn duplicate" onClick={(e) => openDuplicatePlantDialog(plantIndex, e)}>{t('duplicate', language)}</button>
-                          <button type="button" className="action-btn disease" onClick={(e) => {
-                            e.stopPropagation();
-                            setMobileOptionsPlantIndex(null);
-                            setActivePlantIndex(plantIndex);
-                            setCurrentScreen('disease_module');
-                          }}>{t('diagnose', language)}</button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             );
           })}
@@ -831,7 +881,7 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
                 <div key={index} className="maintenance-task-row">
                   <div className="task-info">
                     <h4>{plant.name || 'Herb'}</h4>
-                    <p>{t('watered', language)}: {plant.daysWateredCount || 0} {t('days', language)} | {t('weeded', language)}: {plant.daysWeededCount || 0} {t('days', language)}</p>
+                    <p>{t('watered', language)}: {plant.wateringDaysCount || 0} {t('days', language)} | {t('weeded', language)}: {plant.daysWeededCount || 0} {t('days', language)}{(plant.rainDaysCount || 0) > 0 ? ` | 🌧️ ${plant.rainDaysCount}` : ''}</p>
                   </div>
                   <div className="task-actions">
                     <button type="button" onClick={() => handleWater(index)} className="task-action-btn">{t('water', language)}</button>
@@ -857,6 +907,46 @@ export default function GardenDashboard({ gardenState, updateGarden, setCurrentS
           className="garden-3d-fab-image"
         />
       </button>
+
+      {mobileOptionsPlantIndex !== null && activeOptionsPlant && createPortal(
+        <div className="mobile-options-dialog" role="presentation" onClick={() => setMobileOptionsPlantIndex(null)}>
+          <div className="mobile-options-panel" role="dialog" aria-modal="true" aria-labelledby={`plant-options-${mobileOptionsPlantIndex}`} onClick={(event) => event.stopPropagation()}>
+            <div className="mobile-options-header">
+              <div>
+                <span>{t('options', language)}</span>
+                <h3 id={`plant-options-${mobileOptionsPlantIndex}`}>{activeOptionsPlant.name || 'Herb'}</h3>
+              </div>
+              <button type="button" className="mobile-options-close" onClick={() => setMobileOptionsPlantIndex(null)} aria-label={t('close', language)}>&times;</button>
+            </div>
+            {mobileActionFeedback && (
+              <div className="mobile-action-feedback" role="status">{mobileActionFeedback}</div>
+            )}
+            <div className="mobile-dialog-actions">
+              <div className="plot-actions">
+                {activeOptionsReady ? (
+                  <button type="button" className="action-btn harvest" onClick={(e) => handleHarvestPlant(mobileOptionsPlantIndex, e)}>{t('harvest', language)}</button>
+                ) : (
+                  <>
+                    <button type="button" className="action-btn water" onClick={(e) => handleWater(mobileOptionsPlantIndex, e)}>
+                      {rainExpected ? t('skip', language) : t('water', language)}
+                    </button>
+                    <button type="button" className="action-btn weed" onClick={(e) => handleLogMaintenance(mobileOptionsPlantIndex, 'weed', e)}>{t('weed', language)}</button>
+                  </>
+                )}
+                <button type="button" className="action-btn note" onClick={(e) => { e.stopPropagation(); setActiveNotePlantIndex(mobileOptionsPlantIndex); setMobileOptionsPlantIndex(null); }}>{t('notes', language)}</button>
+                <button type="button" className="action-btn duplicate" onClick={(e) => openDuplicatePlantDialog(mobileOptionsPlantIndex, e)}>{t('duplicate', language)}</button>
+                <button type="button" className="action-btn disease" onClick={(e) => {
+                  e.stopPropagation();
+                  setMobileOptionsPlantIndex(null);
+                  setActivePlantIndex(mobileOptionsPlantIndex);
+                  setCurrentScreen('disease_module');
+                }}>{t('diagnose', language)}</button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

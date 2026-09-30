@@ -145,7 +145,7 @@ export default function TriviaScreen({ setCurrentScreen, language = 'en' }) {
           <span>Question</span><span>{progress.answeredTodayQuestionIds.length} answered today</span>
         </div>
         {questionsLoading ? (
-          <h2 id="trivia-question">Preparing today’s AI trivia…</h2>
+          <h2 id="trivia-question">Loading today’s shared trivia…</h2>
         ) : questionsUnavailable ? (
           <div className="trivia-daily-complete" role="status">
             <h2 id="trivia-question">Today’s questions are not available yet.</h2>
@@ -185,7 +185,7 @@ export default function TriviaScreen({ setCurrentScreen, language = 'en' }) {
         ) : (
           <div className="trivia-daily-complete" role="status">
             <h2 id="trivia-question">You’ve used today’s question energy.</h2>
-            <p>Come back tomorrow for 20 new AI-generated questions.</p>
+            <p>Come back tomorrow for 20 new shared questions.</p>
           </div>
         )}
       </section>
