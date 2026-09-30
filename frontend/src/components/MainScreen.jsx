@@ -10,6 +10,7 @@ import herbPricesIcon from '../assets/herb-prices.png';
 import diseaseDetectionIcon from '../assets/disease-detection.png';
 import insightsButtonIcon from '../assets/insights-button.png';
 import aiAssistantIcon from '../assets/ai-assistant.png';
+import { loadScanHistory } from '../services/gardenStorage';
 import { calculatePlantGrowth } from '../utils/plantGrowth';
 import InstallAppButton from './InstallAppButton';
 import { t } from '../i18n';
@@ -57,8 +58,9 @@ export default function MainScreen({ userName, userAvatar, setUserName, setUserA
   const strokeDashoffset = circumference - (gardenGrowth / 100) * circumference;
 
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem('leafy_history') || '[]');
-    setHistory(saved.slice(0, 4));
+    // Read through the shared store; this used to read a localStorage key that
+    // nothing wrote any more, so recent scans always came back empty.
+    loadScanHistory().then((saved) => setHistory(saved.slice(0, 4)));
   }, []);
 
   useEffect(() => {

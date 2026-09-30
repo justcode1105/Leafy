@@ -1,11 +1,29 @@
 """Tests for the request guards added to protect the paid upstream providers."""
 
+import tempfile
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+import garden_store
 import main
+
+
+@pytest.fixture(autouse=True)
+def isolated_garden_db(monkeypatch):
+    """Give every test its own garden database.
+
+    The garden/profile routes are backed by a durable SQLite file rather than a
+    process dict, so without this the per-user isolation tests would see rows
+    left behind by earlier tests and the suite would depend on run order.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        monkeypatch.setenv("GARDEN_DB_PATH", str(Path(directory) / "guards.db"))
+        garden_store.reset_connection()
+        yield
+        garden_store.reset_connection()
 
 
 @pytest.fixture(autouse=True)

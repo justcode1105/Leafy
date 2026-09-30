@@ -1,6 +1,8 @@
 // src/hooks/useGardenSync.jsx
 import { useEffect, useCallback } from 'react';
 import { GardenAPI } from '../services/api.service';
+import { enqueueSyncItem, flushSyncQueue } from '../services/offlineSyncQueue';
+import { loadGardenState } from '../services/gardenStorage';
 
 export const useGardenSync = (gardenState, updateGarden) => {
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
@@ -57,20 +59,41 @@ export const useGardenSync = (gardenState, updateGarden) => {
       
     } catch (error) {
       console.error('Garden sync failed:', error);
-      // Store for retry
+      // Queue a pointer via the shared queue so there is a single writer per
+      // key. The queued item carries no garden copy; the flush re-reads the
+      // current garden from IndexedDB.
       try {
-        const pending = JSON.parse(localStorage.getItem('leafy_pending_sync') || '[]');
-        pending.push({ 
-          type: 'garden_sync', 
-          data: gardenState, 
-          timestamp: new Date().toISOString() 
+        await enqueueSyncItem({
+          type: 'garden_sync',
+          status: 'queued',
+          gardenId: gardenState?.gardens?.[gardenState.activeGardenIndex || 0]?.id || null,
+          queuedGardenUpdatedAt: new Date().toISOString(),
         });
-        localStorage.setItem('leafy_pending_sync', JSON.stringify(pending));
       } catch (e) {
-        console.error('Failed to store garden for retry:', e);
+        console.error('Failed to queue garden for retry:', e);
       }
     }
   }, [gardenState, isOnline]);
+
+  /**
+   * Replay anything the offline queue is holding. The garden is read back
+   * from IndexedDB at flush time rather than from a stale snapshot.
+   */
+  const flushPendingSync = useCallback(async () => {
+    if (!isOnline) return;
+    try {
+      const { sent, remaining } = await flushSyncQueue(async (item) => {
+        if (item.type !== 'garden_sync') return true; // Nothing else to replay yet.
+        const state = await loadGardenState();
+        if (!state?.gardens?.length) return true;
+        await GardenAPI.saveGarden(state);
+        return true;
+      });
+      if (sent) console.log(`Replayed ${sent} queued garden update(s)`, remaining || '');
+    } catch (error) {
+      console.error('Could not flush the pending sync queue:', error);
+    }
+  }, [isOnline]);
 
   const loadGardenFromServer = useCallback(async () => {
     if (!isOnline) {
@@ -116,5 +139,16 @@ export const useGardenSync = (gardenState, updateGarden) => {
     loadGardenFromServer();
   }, []);
 
-  return { syncGarden, loadGardenFromServer };
+  // Drain anything queued while offline as soon as the connection returns.
+  useEffect(() => {
+    if (!isOnline) return undefined;
+
+    const onOnline = () => { flushPendingSync(); };
+    window.addEventListener('online', onOnline);
+    flushPendingSync();
+
+    return () => window.removeEventListener('online', onOnline);
+  }, [isOnline, flushPendingSync]);
+
+  return { syncGarden, loadGardenFromServer, flushPendingSync };
 };

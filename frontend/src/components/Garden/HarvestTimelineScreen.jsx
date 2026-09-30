@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import localforage from 'localforage';
+import { loadGardenHistory, saveGardenHistory, loadPlantPhoto } from '../../services/gardenStorage';
 
 export default function HarvestTimelineScreen({ gardenState, updateGarden, setCurrentScreen, plantIndex }) {
   const [photos, setPhotos] = useState([]);
@@ -11,7 +11,7 @@ export default function HarvestTimelineScreen({ gardenState, updateGarden, setCu
     const loadPhotos = async () => {
       const loaded = await Promise.all(
         (plant.photoKeys || []).map(async (keyObj) => {
-          const data = await localforage.getItem(keyObj.id);
+          const data = await loadPlantPhoto(keyObj.id);
           return { data, date: new Date(keyObj.date).toLocaleDateString() };
         })
       );
@@ -20,15 +20,21 @@ export default function HarvestTimelineScreen({ gardenState, updateGarden, setCu
     loadPhotos();
   }, [plant]);
 
-  const saveGardenHistory = (entry) => {
-    const saved = JSON.parse(localStorage.getItem('leafy_garden_history') || '[]');
-    const next = [{ ...entry, id: Date.now(), type: 'garden', date: new Date().toISOString() }, ...saved].slice(0, 20);
-    localStorage.setItem('leafy_garden_history', JSON.stringify(next));
+  // This used to be a local function writing straight to localStorage while the
+  // rest of the app kept garden history in IndexedDB, so retire/regrow entries
+  // were invisible to the history screen. The 20-entry cap now lives in the
+  // service, so the shared store is the only writer.
+  const recordGardenEvent = async (entry) => {
+    const saved = await loadGardenHistory();
+    await saveGardenHistory([
+      { ...entry, id: Date.now(), type: 'garden', date: new Date().toISOString() },
+      ...saved,
+    ]);
   };
 
   const handleRetire = () => {
     if (!plant) return;
-    saveGardenHistory({ name: plant.name, herbName: plant.name, status: 'retired' });
+    recordGardenEvent({ name: plant.name, herbName: plant.name, status: 'retired' });
     const plants = gardenState.plants.filter((_, i) => i !== plantIndex);
     updateGarden({ ...gardenState, plants });
     setCurrentScreen('main');
@@ -36,7 +42,7 @@ export default function HarvestTimelineScreen({ gardenState, updateGarden, setCu
 
   const handleRegrow = () => {
     if (!plant) return;
-    saveGardenHistory({ name: plant.name, herbName: plant.name, status: 'regrew' });
+    recordGardenEvent({ name: plant.name, herbName: plant.name, status: 'regrew' });
     const plants = [...gardenState.plants];
     plants[plantIndex] = {
       ...plant,

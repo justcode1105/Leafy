@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react';
+// Imported under an alias: this component already defines a local
+// `loadWeather(latitude, longitude, label)` for the network call, and an
+// unaliased import would be shadowed by it.
+import { loadWeather as readCachedWeather, saveWeather } from '../../services/gardenStorage';
 import './WeatherWidget.css';
 
 // Harare, Zimbabwe — used only if the browser can't/won't share a location.
@@ -55,17 +59,10 @@ export default function WeatherWidget({ onWeatherChange }) {
   useEffect(() => {
     let cancelled = false;
 
-    const cachedWeather = () => {
-      try {
-        const cached = JSON.parse(localStorage.getItem('leafy_weather') || 'null');
-        if (!cached?.savedAt || Date.now() - cached.savedAt > WEATHER_CACHE_MAX_AGE_MS) {
-          localStorage.removeItem('leafy_weather');
-          return null;
-        }
-        return cached;
-      } catch {
-        return null;
-      }
+    const cachedWeather = async () => {
+      // The store drops the entry once it goes stale, so a stale forecast can
+      // never be served as if it were current.
+      return readCachedWeather(undefined, WEATHER_CACHE_MAX_AGE_MS);
     };
 
     const loadWeather = async (latitude, longitude, label) => {
@@ -99,11 +96,11 @@ export default function WeatherWidget({ onWeatherChange }) {
         const provider = data.source || 'Weather provider';
         setLocationLabel(`${label} · ${data.cached ? 'cached' : provider}`);
         setStatus('ready');
-        localStorage.setItem('leafy_weather', JSON.stringify({ weather: parsed, label: `${label} · ${provider}`, savedAt: Date.now() }));
+        saveWeather({ weather: parsed, label: `${label} · ${provider}`, savedAt: Date.now() });
         onWeatherChange?.(parsed);
       } catch (err) {
         if (!cancelled) {
-          const cached = cachedWeather();
+          const cached = await cachedWeather();
           if (cached?.weather) {
             setWeather(cached.weather);
             setLocationLabel(`${cached.label || label} (cached)`);

@@ -23,6 +23,7 @@ from pathlib import Path
 from gemini_service import fetch_herb_info, generate_with_gemini
 from ml_service import predict_herb_from_image
 from price_scraper import scrape_prices
+import garden_store
 from herb_catalog import (
     all_herbs,
     find_herb_async,
@@ -495,12 +496,21 @@ class ChatRequest(BaseModel):
     userName: Optional[str] = None
 
 
-# ==================== IN-MEMORY STORAGE ====================
-# This will reset on server restart - for production, use a database
-GARDENS_BY_USER: Dict[str, List[dict]] = {}
-USER_PROFILE_BY_USER: Dict[str, dict] = {}
-MAX_GARDENS_PER_USER = 25
-MAX_PLANTS_PER_GARDEN = 500
+# ==================== DURABLE STORAGE ====================
+# Garden and profile data live in a SQLite file (see garden_store) rather than
+# in process memory, so a restart or redeploy no longer discards synced data.
+# SQLite is embedded, so this still needs no external database server.
+MAX_GARDENS_PER_USER = garden_store.MAX_GARDENS_PER_USER
+MAX_PLANTS_PER_GARDEN = garden_store.MAX_PLANTS_PER_GARDEN
+
+
+async def _in_thread(func, *args, **kwargs):
+    """Run blocking SQLite work off the event loop.
+
+    The store is synchronous because that keeps it simple and easy to test;
+    this wrapper keeps a slow disk write from stalling every other request.
+    """
+    return await asyncio.to_thread(func, *args, **kwargs)
 
 _google_subject_cache: "OrderedDict[str, tuple[str, float]]" = OrderedDict()
 GOOGLE_SUBJECT_CACHE_TTL_SECONDS = 3600
@@ -901,7 +911,7 @@ async def get_herb_prices(query: str = ""):
 @app.get("/garden")
 async def get_gardens(user_key: str = Depends(resolve_user_key)):
     """Return the gardens belonging to the authenticated caller."""
-    return GARDENS_BY_USER.get(user_key, [])
+    return await _in_thread(garden_store.list_gardens, user_key)
 
 
 @app.post("/garden")
@@ -915,28 +925,17 @@ async def save_gardens(garden_data: dict, user_key: str = Depends(resolve_user_k
     valid_gardens = [garden for garden in gardens if isinstance(
         garden, dict) and garden.get("id")]
     if not valid_gardens:
-        return GARDENS_BY_USER.get(user_key, [])
+        return await _in_thread(garden_store.list_gardens, user_key)
 
-    owned = GARDENS_BY_USER.setdefault(user_key, [])
-    for garden in valid_gardens:
-        existing_index = next((i for i, item in enumerate(
-            owned) if item["id"] == garden["id"]), None)
-        if existing_index is None:
-            if len(owned) >= MAX_GARDENS_PER_USER:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"You can keep at most {MAX_GARDENS_PER_USER} gardens.")
-            owned.append(garden)
-        else:
-            owned[existing_index] = {**owned[existing_index], **garden}
-
-    return owned
+    try:
+        return await _in_thread(garden_store.save_gardens, user_key, valid_gardens)
+    except garden_store.GardenLimitError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @app.get("/garden/{garden_id}")
 async def get_garden(garden_id: str, user_key: str = Depends(resolve_user_key)):
-    owned = GARDENS_BY_USER.get(user_key, [])
-    garden = next((item for item in owned if item["id"] == garden_id), None)
+    garden = await _in_thread(garden_store.get_garden, user_key, garden_id)
     if garden is None:
         raise HTTPException(status_code=404, detail="Garden not found")
     return garden
@@ -945,53 +944,37 @@ async def get_garden(garden_id: str, user_key: str = Depends(resolve_user_key)):
 @app.put("/garden/{garden_id}")
 async def update_garden(garden_id: str, garden_data: dict, user_key: str = Depends(resolve_user_key)):
     """Update an entire garden"""
-    owned = GARDENS_BY_USER.get(user_key, [])
-
-    garden_index = next((i for i, g in enumerate(
-        owned) if g["id"] == garden_id), None)
-    if garden_index is None:
+    # The id is always taken from the path, so a client cannot move a garden
+    # onto a different row by sending a mismatched id in the body.
+    garden = await _in_thread(
+        garden_store.update_garden, user_key, garden_id, garden_data)
+    if garden is None:
         raise HTTPException(status_code=404, detail="Garden not found")
-
-    owned[garden_index] = {
-        **owned[garden_index],
-        **garden_data,
-        "id": garden_id  # Preserve the ID
-    }
-
-    return {"message": "Garden updated successfully", "garden": owned[garden_index]}
+    return {"message": "Garden updated successfully", "garden": garden}
 
 
 @app.post("/garden/{garden_id}/plants")
 async def add_plant(garden_id: str, plant_data: dict, user_key: str = Depends(resolve_user_key)):
     """Add a plant to a garden"""
-    owned = GARDENS_BY_USER.get(user_key, [])
-    garden = next((g for g in owned if g["id"] == garden_id), None)
-    if not garden:
+    try:
+        plant = await _in_thread(
+            garden_store.add_plant, user_key, garden_id, plant_data)
+    except garden_store.PlantLimitError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    if plant is None:
         raise HTTPException(status_code=404, detail="Garden not found")
-
-    # Ensure plant has an ID
-    if "id" not in plant_data or not plant_data["id"]:
-        plant_data["id"] = f"plant-{len(garden['plants']) + 1}-{int(datetime.now().timestamp())}"
-
-    plants = garden.setdefault("plants", [])
-    if len(plants) >= MAX_PLANTS_PER_GARDEN:
-        raise HTTPException(
-            status_code=400,
-            detail=f"A garden can hold at most {MAX_PLANTS_PER_GARDEN} plants.")
-
-    plants.append(plant_data)
-    return {"message": "Plant added successfully", "plant": plant_data}
+    return {"message": "Plant added successfully", "plant": plant}
 
 
 @app.get("/user/profile")
 async def get_profile(user_key: str = Depends(resolve_user_key)):
-    return {"success": True, "profile": USER_PROFILE_BY_USER.get(user_key, {})}
+    return {"success": True, "profile": await _in_thread(garden_store.get_profile, user_key)}
 
 
 @app.put("/user/profile")
 async def update_profile(profile_data: dict, user_key: str = Depends(resolve_user_key)):
-    profile = USER_PROFILE_BY_USER.setdefault(user_key, {})
-    profile.update(profile_data)
+    profile = await _in_thread(garden_store.update_profile, user_key, profile_data)
     return {"success": True, "profile": profile}
 
 # ==================== GROWING CONDITIONS ENDPOINTS ====================

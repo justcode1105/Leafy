@@ -33,7 +33,15 @@ import { useGardenSync } from './hooks/useGardenSync';
 import { UserAPI } from './services/api.service';
 import { getOfflineHerbList, searchOfflineHerbs } from './services/offlineData';
 import { enqueueSyncItem, readSyncQueue } from './services/offlineSyncQueue';
-import { loadGardenState, saveGardenState, loadGardenHistory, saveGardenHistory } from './services/gardenStorage';
+import {
+  loadGardenState,
+  saveGardenState,
+  loadGardenHistory,
+  loadScanHistory,
+  saveScanHistory,
+  migrateLegacyStorage,
+  requestPersistentStorage,
+} from './services/gardenStorage';
 import { createDefaultGardenState, createDefaultGarden, getGardenName } from './utils/gardenDefaults';
 import { readGoogleAuthState, readExplorationTrial, hasActiveExplorationTrial, refreshGoogleAccessToken } from './services/googleAuthService';
 import { ensureDailyTriviaQuestions } from './services/triviaProgress';
@@ -216,8 +224,13 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   useEffect(() => {
     let cancelled = false;
 
+    // Adopt anything an older build left in localStorage before reading, so
+    // the first screen a returning user sees is their real garden.
     const hydrateGarden = async () => {
       try {
+        await migrateLegacyStorage();
+        if (cancelled) return;
+
         const saved = await loadGardenState();
         if (!cancelled && saved) {
           setGardenState(normalizeGardenState(saved));
@@ -231,17 +244,25 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
     return () => { cancelled = true; };
   }, []);
 
+  // Ask the browser not to evict IndexedDB under storage pressure.
+  useEffect(() => {
+    requestPersistentStorage();
+  }, []);
+
   const updateGarden = (newState) => {
     const normalized = normalizeGardenState(newState);
     setGardenState(normalized);
-    try {
-      localStorage.setItem('leafy_garden', JSON.stringify(normalized));
-      saveGardenState(normalized);
-      if (!navigator.onLine) {
-        enqueueSyncItem({ type: 'garden_sync', data: normalized, status: 'queued' });
-      }
-    } catch (err) {
-      console.warn("Failed to save garden state", err);
+
+    saveGardenState(normalized);
+    if (!navigator.onLine) {
+      // Queue a pointer, not a copy: the flush re-reads the current garden, so
+      // a long offline session cannot fill storage with stale snapshots.
+      enqueueSyncItem({
+        type: 'garden_sync',
+        status: 'queued',
+        gardenId: normalized?.gardens?.[normalized?.activeGardenIndex || 0]?.id || null,
+        queuedGardenUpdatedAt: new Date().toISOString(),
+      });
     }
   };
 
@@ -250,10 +271,10 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
 
   // Online/Offline status
   useEffect(() => {
-    const handleOnline = () => {
+    const handleOnline = async () => {
       setIsOnline(true);
       setOfflineNotice('');
-      const queued = readSyncQueue();
+      const queued = await readSyncQueue();
       if (queued.length) {
         console.log('Pending sync queue restored on reconnect:', queued.length);
       }
@@ -445,18 +466,17 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const loadHistory = async () => {
     setIsHistoryLoading(true);
     try {
-      const stored = JSON.parse(localStorage.getItem('leafy_history') || '[]');
-      const cached = await loadGardenHistory();
-      setHistory(stored.length ? stored : cached);
-      saveGardenHistory(stored.length ? stored : cached);
+      // Scan and garden history are separate records; show both, as the
+      // history screen does.
+      const [scans, gardenEntries] = await Promise.all([
+        loadScanHistory(),
+        loadGardenHistory(),
+      ]);
+      setHistory([...scans, ...gardenEntries].sort(
+        (a, b) => new Date(b.date || b.timestamp || 0) - new Date(a.date || a.timestamp || 0)
+      ));
     } catch (e) {
-      console.warn('Could not load history');
-      try {
-        const cached = await loadGardenHistory();
-        setHistory(cached);
-      } catch (cacheError) {
-        console.warn('No cached history available', cacheError);
-      }
+      console.warn('Could not load history', e);
     } finally {
       setIsHistoryLoading(false);
     }
@@ -541,17 +561,18 @@ const handleSelectHistory = (item) => {
   // Save to history
   const saveToHistory = async (result) => {
     try {
-      const history = JSON.parse(localStorage.getItem('leafy_history') || '[]');
+      const existing = await loadScanHistory();
       const newEntry = {
         ...result,
         timestamp: new Date().toISOString(),
         id: createHistoryEntryId()
       };
-      history.unshift(newEntry);
-      localStorage.setItem('leafy_history', JSON.stringify(history));
+      const history = [newEntry, ...existing];
+      await saveScanHistory(history);
 
       if (!navigator.onLine) {
-        enqueueSyncItem({ type: 'history_sync', data: history, status: 'queued' });
+        enqueueSyncItem({ type: 'history_sync', status: 'queued', entryId: newEntry.id });
+        return;
       }
       
       if (isOnline) {
@@ -559,7 +580,7 @@ const handleSelectHistory = (item) => {
           await UserAPI.updateProfile({ history: history });
         } catch (syncError) {
           console.warn('Could not sync history to server right now; it will retry later.', syncError);
-          enqueueSyncItem({ type: 'history_sync', data: history, status: 'retry' });
+          enqueueSyncItem({ type: 'history_sync', status: 'retry', entryId: newEntry.id });
         }
       }
     } catch (error) {

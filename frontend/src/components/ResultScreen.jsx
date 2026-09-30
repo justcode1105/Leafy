@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import './styles/ResultScreen.css';
 import { t } from '../i18n';
 import { hasContent, cleanValue } from '../utils/unknownFields';
+import { loadHerbNote, saveHerbNote } from '../services/gardenStorage';
 
 const valueText = (value) => {
   const cleaned = cleanValue(value);
@@ -42,6 +43,20 @@ export default function ResultScreen({ resultData, herbImage, setCurrentScreen, 
   useEffect(() => () => {
     if (imageObjectURL) URL.revokeObjectURL(imageObjectURL);
   }, [imageObjectURL]);
+
+  // Notes were written to a per-herb localStorage key but never read back, so
+  // the textarea was always blank. Load them from the shared, account-scoped
+  // store instead.
+  useEffect(() => {
+    let cancelled = false;
+    const herbName = resultData?.name || resultData?.herbName;
+    if (!herbName) return undefined;
+
+    loadHerbNote(herbName).then((stored) => {
+      if (!cancelled && stored) setNotes(stored);
+    });
+    return () => { cancelled = true; };
+  }, [resultData?.name, resultData?.herbName]);
 
   const responseData = resultData?.data || resultData || {};
   const detection = resultData?.detection || responseData.detection || {};
@@ -100,11 +115,9 @@ export default function ResultScreen({ resultData, herbImage, setCurrentScreen, 
   };
 
   const saveNotes = () => {
-    try {
-      localStorage.setItem(`leafy_herb_notes_${herbName}`, notes.trim());
-    } catch (error) {
-      console.warn('Could not save herb notes locally.', error);
-    }
+    // One keyed record per account instead of an unbounded
+    // `leafy_herb_notes_<herbName>` key per herb.
+    saveHerbNote(herbName, notes.trim());
   };
 
   const shareGuide = async () => {

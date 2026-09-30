@@ -19,7 +19,7 @@ dependencies = [
 dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "Pillow>=10.0"]
 
 [tool.setuptools]
-py-modules = ["main", "gemini_service", "ml_service", "price_scraper", "herb_catalog"]
+py-modules = ["main", "gemini_service", "ml_service", "price_scraper", "herb_catalog", "garden_store"]
 
 [tool.pytest.ini_options]
 # Scope collection to this service's own tests. Without this, a bare `pytest`

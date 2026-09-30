@@ -54,6 +54,16 @@ dist-ssr/
 # Generated PWA service worker output; the real build lands in dist/.
 frontend/dev-dist/
 
+# ---- Local database ----
+# Garden and profile sync is stored in a SQLite file. It is per-host state, not
+# source, so it must never be committed. Override the location with
+# GARDEN_DB_PATH; the default is backend/leafy.db.
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
 # ---- OS / editor ----
 .DS_Store
 Thumbs.db

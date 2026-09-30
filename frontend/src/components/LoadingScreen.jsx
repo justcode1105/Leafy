@@ -3,6 +3,8 @@ import './styles/LoadingScreen.css';
 import API_CONFIG from '../config/api.config';
 import { getOfflineHerbList } from '../services/offlineData';
 import { getAuthToken } from '../services/googleAuthService';
+import { loadScanHistory, saveScanHistory } from '../services/gardenStorage';
+import { createRecordId } from '../hooks/useStableNow';
 
 const API_BASE_URL = `${API_CONFIG.baseURL}/api`;
 
@@ -104,8 +106,12 @@ export default function LoadingScreen({ herbImage, setResultData, setCurrentScre
       if (isApiFinished.current && currentY < -(phrases.length * 40)) {
         if (pendingResult.current) {
           setResultData(pendingResult.current);
-          const existingHistory = JSON.parse(localStorage.getItem('leafy_history') || '[]');
-          localStorage.setItem('leafy_history', JSON.stringify([pendingResult.current, ...existingHistory]));
+          // Go through the shared store: writing straight to localStorage here
+          // left a second, divergent copy of the scan history.
+          const result = pendingResult.current;
+          loadScanHistory().then((existing) =>
+            saveScanHistory([{ ...result, id: createRecordId(), timestamp: new Date().toISOString() }, ...existing])
+          );
           setCurrentScreen('result');
         }
         return;

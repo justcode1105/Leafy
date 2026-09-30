@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import './AdminPanelScreen.css';
+import { clearAllData } from '../services/gardenStorage';
 import {
   getAdminConfig,
   saveAdminConfig,
@@ -158,8 +159,9 @@ export default function AdminPanelScreen({ setCurrentScreen, language = 'en' }) 
     const confirmed = window.confirm('Clear local Leafy data for this device? Global admin configuration will not be changed.');
     if (!confirmed) return;
 
-    localStorage.removeItem('leafy_garden');
-    localStorage.removeItem('leafy_history');
+    // This only removed localStorage keys, so the IndexedDB garden and every
+    // plant photo survived a "clear". clearAllData removes both.
+    await clearAllData();
     localStorage.removeItem('leafy_avatar');
     localStorage.removeItem('leafy_theme');
     localStorage.removeItem('leafy_language');

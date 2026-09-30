@@ -78,7 +78,7 @@ addresses with `VITE_FASTAPI_API_URL` and `VITE_NODE_API_URL` when needed.
 | File                    | Used by         | Important variables                                                         |
 | ----------------------- | --------------- | --------------------------------------------------------------------------- |
 | `frontend/.env.example` | Vite frontend   | `VITE_*` Firebase settings and API URLs                                     |
-| `backend/.env.example`  | FastAPI service | `GEMINI_API_KEY`, `PLANTNET_API_KEY`, optional plant APIs and price sources |
+| `backend/.env.example`  | FastAPI service | `GEMINI_API_KEY`, `PLANTNET_API_KEY`, optional plant APIs, price sources, and `GARDEN_DB_PATH` |
 | `backend2/.env.example` | Node service    | Roboflow, Gemini, Firebase Admin, and `PORT`                                |
 
 Only variables beginning with `VITE_` are exposed to browser code. Firebase
@@ -104,9 +104,13 @@ cd backend2 && npm start
   `/user/profile` endpoints scope stored data to the caller's Google account.
   Unauthenticated requests are rejected with `401`. Guest and exploration-trial
   users keep their data locally on the device and do not sync.
-- FastAPI stores garden and profile data in memory, so those values reset when
-  the process restarts. The data is still partitioned per account, so one
-  user can never read or overwrite another's garden.
+- Garden and profile data is stored in a SQLite file (`backend/leafy.db` by
+  default, override with `GARDEN_DB_PATH`), so it survives a restart or
+  redeploy. SQLite is an embedded library, not a service, so this needs no
+  database server, no network access, and no credentials. The trade-off is that
+  the file is per-host: running several API instances would need a shared
+  volume. The data is still partitioned per account, so one user can never read
+  or overwrite another's garden.
 - Garden search combines curated African and Western herb profiles with the
   global iNaturalist plant taxonomy API; the PWA keeps an offline subset.
   Remote taxonomy records do not claim unverified medicinal or growing

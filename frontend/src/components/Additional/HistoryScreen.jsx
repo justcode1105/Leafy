@@ -1,13 +1,24 @@
 import { useState, useEffect } from 'react';
 import { t } from '../../i18n';
+import { loadScanHistory, loadGardenHistory, migrateLegacyStorage } from '../../services/gardenStorage';
 
 export default function HistoryScreen({ setCurrentScreen, setResultData, language = 'en' }) {
   const [history, setHistory] = useState([]);
 
   useEffect(() => {
-    const scanHistory = JSON.parse(localStorage.getItem('leafy_history') || '[]');
-    const gardenHistory = JSON.parse(localStorage.getItem('leafy_garden_history') || '[]');
-    setHistory([...scanHistory, ...gardenHistory].sort((a, b) => new Date(b.date) - new Date(a.date)));
+    const load = async () => {
+      await migrateLegacyStorage();
+      // Scan and garden events are separate records; show them together.
+      const [scans, gardenEntries] = await Promise.all([
+        loadScanHistory(),
+        loadGardenHistory(),
+      ]);
+      const merged = [...scans, ...gardenEntries].sort(
+        (a, b) => new Date(b.date || b.timestamp || 0) - new Date(a.date || a.timestamp || 0)
+      );
+      setHistory(merged);
+    };
+    load();
   }, []);
 
   const handleOpenEntry = (item) => {

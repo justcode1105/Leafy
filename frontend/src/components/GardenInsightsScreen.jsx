@@ -4,6 +4,7 @@ import { calculatePlantGrowth, formatGrowthTimeLeft } from '../utils/plantGrowth
 import { calculatePlantHealth, formatWateringStatus, getWateringStatus } from '../utils/plantCare';
 import { t } from '../i18n';
 import { useStableNow } from '../hooks/useStableNow';
+import { backupToJson, exportBackup, importBackup } from '../services/gardenStorage';
 import './styles/GardenInsightsScreen.css';
 
 const buildAvatarUrl = (seed) => `/avatars/${seed || 'felix'}.svg`;
@@ -151,19 +152,33 @@ export default function GardenInsightsScreen({ gardenState, userName, userAvatar
     }, 250);
   };
 
+  // The old version wrote the restored data to localStorage and reloaded, but
+  // hydration reads IndexedDB — so an import silently did nothing. This now
+  // goes through the same store the rest of the app reads.
   const importData = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      const backup = JSON.parse(await file.text());
-      if (backup.garden) localStorage.setItem('leafy_garden', JSON.stringify(backup.garden));
-      if (Array.isArray(backup.history)) localStorage.setItem('leafy_history', JSON.stringify(backup.history));
-      if (Array.isArray(backup.gardenHistory)) localStorage.setItem('leafy_garden_history', JSON.stringify(backup.gardenHistory));
+      await importBackup(await file.text());
       window.location.reload();
-    } catch {
-      window.alert('The selected backup file could not be imported.');
+    } catch (error) {
+      window.alert(error.message || 'The selected backup file could not be imported.');
     } finally {
       event.target.value = '';
+    }
+  };
+
+  const exportData = async () => {
+    try {
+      const backup = await exportBackup();
+      const url = URL.createObjectURL(new Blob([backupToJson(backup)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `leafy-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      window.alert(`The backup could not be created: ${error.message}`);
     }
   };
 
@@ -269,6 +284,7 @@ export default function GardenInsightsScreen({ gardenState, userName, userAvatar
             <div className="quick-actions">
               <button type="button" onClick={() => setCurrentScreen('garden_dashboard')}>{t('add_note', language)}</button>
               <button type="button" onClick={exportPdf}>{t('export_pdf', language)}</button>
+              <button type="button" onClick={exportData}>Export backup</button>
               <button type="button" onClick={() => importInput.current?.click()}>{t('import_data', language)}</button>
               <input ref={importInput} type="file" accept="application/json" onChange={importData} hidden />
             </div>

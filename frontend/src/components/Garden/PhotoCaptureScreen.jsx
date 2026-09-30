@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import localforage from 'localforage';
+import { savePlantPhoto } from '../../services/gardenStorage';
 
 export default function PhotoCaptureScreen({ gardenState, updateGarden, setCurrentScreen, plantIndex }) {
   const videoRef = useRef(null);
@@ -36,7 +36,7 @@ export default function PhotoCaptureScreen({ gardenState, updateGarden, setCurre
     const photoId = `photo_${Date.now()}`;
     
     // Save heavy photo to IndexedDB, NOT localStorage
-    await localforage.setItem(photoId, photoData);
+    await savePlantPhoto(photoId, photoData);
 
     const photoDate = Date.now();
     const updatedPlants = plants.map((item, index) => index === plantIndex
