@@ -8,7 +8,8 @@
   "main": "server.js",
   "scripts": {
     "test": "start",
-    "start": "node server.js"
+    "start": "node server.js",
+    "trivia:daily": "node scripts/generate-daily-trivia.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

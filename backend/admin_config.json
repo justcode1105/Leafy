@@ -43,13 +43,13 @@
       "image": "/avatars/max.svg"
     },
     {
-      "id": "zoe",
-      "name": "Zoe",
+      "id": "anele",
+      "name": "Anele",
       "image": "/avatars/zoe.svg"
     },
     {
-      "id": "milo",
-      "name": "Milo",
+      "id": "methembe",
+      "name": "Methembe",
       "image": "/avatars/milo.svg"
     },
     {
@@ -63,8 +63,8 @@
       "image": "/avatars/leo.svg"
     },
     {
-      "id": "nova",
-      "name": "Nova",
+      "id": "Gladson",
+      "name": "Gladson",
       "image": "/avatars/nova.svg"
     }
   ]

@@ -1,6 +1,8 @@
 import os
 import secrets
 import hmac
+import base64
+import hashlib
 import asyncio
 from urllib.parse import quote, urlencode
 from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Header
@@ -49,6 +51,43 @@ DEFAULT_ADMIN_CONFIG = {
     "slides": [],
     "avatars": [],
 }
+ADMIN_SESSION_TTL_SECONDS = 8 * 60 * 60
+
+
+def get_configured_admin_password() -> str:
+    password = os.getenv("ADMIN_PASSWORD", "")
+    if not password.strip():
+        raise HTTPException(
+            status_code=503, detail="Admin password is not configured on the server.")
+    return password
+
+
+def create_admin_session_token(password: str) -> str:
+    expires_at = int(datetime.now(timezone.utc).timestamp()) + \
+        ADMIN_SESSION_TTL_SECONDS
+    payload = f"{expires_at}.{secrets.token_urlsafe(24)}".encode("utf-8")
+    signature = hmac.new(password.encode("utf-8"),
+                         payload, hashlib.sha256).digest()
+    encoded_payload = base64.urlsafe_b64encode(
+        payload).rstrip(b"=").decode("ascii")
+    encoded_signature = base64.urlsafe_b64encode(
+        signature).rstrip(b"=").decode("ascii")
+    return f"{encoded_payload}.{encoded_signature}"
+
+
+def is_valid_admin_session_token(token: str, password: str) -> bool:
+    try:
+        encoded_payload, encoded_signature = token.split(".", 1)
+        payload = base64.urlsafe_b64decode(
+            encoded_payload + "=" * (-len(encoded_payload) % 4))
+        supplied_signature = base64.urlsafe_b64decode(
+            encoded_signature + "=" * (-len(encoded_signature) % 4))
+        expected_signature = hmac.new(password.encode(
+            "utf-8"), payload, hashlib.sha256).digest()
+        expires_at = int(payload.split(b".", 1)[0])
+        return hmac.compare_digest(supplied_signature, expected_signature) and expires_at > int(datetime.now(timezone.utc).timestamp())
+    except (ValueError, TypeError):
+        return False
 
 
 def normalize_admin_config(config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -359,6 +398,15 @@ async def get_global_admin_config():
     return read_admin_config()
 
 
+@app.post("/api/admin/auth")
+async def authenticate_admin(payload: Dict[str, Any]):
+    expected_password = get_configured_admin_password()
+    supplied_password = payload.get("password")
+    if not isinstance(supplied_password, str) or not hmac.compare_digest(supplied_password, expected_password):
+        raise HTTPException(status_code=401, detail="Invalid admin password.")
+    return {"token": create_admin_session_token(expected_password)}
+
+
 @app.get("/api/admin/config/stream")
 async def stream_global_admin_config():
     subscriber = asyncio.Queue()
@@ -387,11 +435,11 @@ async def stream_global_admin_config():
 
 
 @app.put("/api/admin/config")
-async def update_global_admin_config(payload: Dict[str, Any], x_admin_password: Optional[str] = Header(default=None)):
-    expected_password = os.getenv("ADMIN_PASSWORD", "leafy-admin")
-    if not x_admin_password or not hmac.compare_digest(x_admin_password, expected_password):
+async def update_global_admin_config(payload: Dict[str, Any], x_admin_token: Optional[str] = Header(default=None)):
+    expected_password = get_configured_admin_password()
+    if not x_admin_token or not is_valid_admin_session_token(x_admin_token, expected_password):
         raise HTTPException(
-            status_code=401, detail="Invalid admin credentials.")
+            status_code=401, detail="Admin session is invalid or expired.")
 
     try:
         updated_config = write_admin_config(payload)

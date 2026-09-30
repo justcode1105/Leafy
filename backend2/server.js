@@ -6,7 +6,12 @@ const { requireUser } = require('./src/authMiddleware');
 const { requireGoogleUser } = require('./src/googleAuthMiddleware');
 const { getAnalysisHistory, saveAnalysisHistory } = require('./src/historyService');
 const { getTriviaLeaderboard, submitTriviaAnswer } = require('./src/triviaLeaderboard');
-const triviaQuestions = require('../shared/triviaQuestions.json');
+const {
+	findDailyTriviaQuestion,
+	getDailyTriviaQuestions,
+	registerTriviaPushToken,
+	removeTriviaPushToken,
+} = require('./src/triviaQuestions');
 const { buildGeminiPrompt, buildOfflineExplanation, getPrimaryDetection } = require('./src/detection');
 const { callGemini, callRoboflowWorkflow } = require('./src/providers');
 
@@ -107,14 +112,45 @@ app.get('/api/trivia/leaderboard', requireGoogleUser, async (request, response) 
 	}
 });
 
-app.post('/api/trivia/answer', requireGoogleUser, async (request, response) => {
-	const question = triviaQuestions.find((item) => item.id === request.body?.questionId);
-	const selectedOption = request.body?.selectedOption;
-	if (!question || typeof selectedOption !== 'string' || !question.options.includes(selectedOption)) {
-		return response.status(400).json({ error: 'Choose a valid answer for a trivia question' });
+app.get('/api/trivia/questions', async (request, response) => {
+	try {
+		const dailyQuestions = await getDailyTriviaQuestions();
+		if (!dailyQuestions) return response.status(404).json({ error: 'Today’s trivia questions are not published yet' });
+		return response.json(dailyQuestions);
+	} catch (error) {
+		console.error('Daily trivia read error:', error);
+		return response.status(503).json({ error: 'Today’s trivia questions are temporarily unavailable' });
 	}
+});
+
+app.post('/api/trivia/push-token', requireGoogleUser, async (request, response) => {
+	try {
+		await registerTriviaPushToken(request.triviaUser.uid, request.body?.token);
+		return response.json({ success: true });
+	} catch (error) {
+		console.error('Trivia push registration error:', error);
+		return response.status(400).json({ error: 'Could not register trivia notifications' });
+	}
+});
+
+app.post('/api/trivia/push-token/remove', requireGoogleUser, async (request, response) => {
+	try {
+		await removeTriviaPushToken(request.triviaUser.uid, request.body?.token);
+		return response.json({ success: true });
+	} catch (error) {
+		console.error('Trivia push removal error:', error);
+		return response.status(503).json({ error: 'Could not remove trivia notification registration' });
+	}
+});
+
+app.post('/api/trivia/answer', requireGoogleUser, async (request, response) => {
+	const selectedOption = request.body?.selectedOption;
 
 	try {
+		const question = await findDailyTriviaQuestion(request.triviaUser, request.body?.questionId);
+		if (!question || typeof selectedOption !== 'string' || !question.options.includes(selectedOption)) {
+			return response.status(400).json({ error: 'Choose a valid answer for one of today’s trivia questions' });
+		}
 		const result = await submitTriviaAnswer(request.triviaUser, question, selectedOption);
 		return response.json(result);
 	} catch (error) {

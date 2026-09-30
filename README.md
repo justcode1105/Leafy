@@ -110,6 +110,9 @@ cd backend2 && npm start
   `PRICE_SOURCES_JSON` or the retailer URL variables in `backend/.env`.
 - The Node analysis endpoints requiring history or profile data expect a
   Firebase bearer token.
+- Daily trivia is generated once by the backend cron job and shared from
+  Firestore. Configure its Render schedule, server-side `GEMINI_API_KEY`, and
+  frontend Firebase Web Push key as described in [backend2/DAILY_TRIVIA.md](backend2/DAILY_TRIVIA.md).
 
 ## Project Layout
 
