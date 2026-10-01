@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import AuthScreen from './components/AuthScreen';
 import OnboardingScreen from './components/OnboardingScreen';
 import MainScreen from './components/MainScreen';
@@ -43,6 +43,12 @@ import {
   requestPersistentStorage,
 } from './services/gardenStorage';
 import { createDefaultGardenState, createDefaultGarden, getGardenName } from './utils/gardenDefaults';
+import {
+  isKnownScreen,
+  isTransientScreen,
+  planBackNavigation,
+  planNavigation,
+} from './services/navigation';
 import { readGoogleAuthState, readExplorationTrial, hasActiveExplorationTrial, refreshGoogleAccessToken } from './services/googleAuthService';
 import { ensureDailyTriviaQuestions } from './services/triviaProgress';
 import { createRecordId } from './hooks/useStableNow';
@@ -69,6 +75,22 @@ const isMobileAdminBlocked = () => {
   return window.matchMedia('(max-width: 768px)').matches || /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 };
 
+// Writes the current screen into the browser history entry so a reload or a
+// forward press resolves to the right screen. Defined outside the component
+// because it only touches `window`.
+const writeHistoryEntry = (screen, replace) => {
+  if (typeof window === 'undefined') return;
+  const entry = {
+    ...(window.history.state && typeof window.history.state === 'object' ? window.history.state : {}),
+    leafyAppScreen: screen,
+  };
+  if (replace) {
+    window.history.replaceState(entry, '', window.location.href);
+  } else {
+    window.history.pushState(entry, '', window.location.href);
+  }
+};
+
 // History entries are only ever created from event handlers, never during
 // render. Use a random id so two saves in quick succession stay distinct.
 const createHistoryEntryId = () => createRecordId();
@@ -91,48 +113,66 @@ function MaintenanceNotice({ enabled, message, maintenanceUntil }) {
 export default function App() {
   const [currentScreen, setCurrentScreenState] = useState('splash');
   const currentScreenRef = useRef('splash');
-  const screenHistoryReadyRef = useRef(false);
-  const setCurrentScreen = (requestedScreen, options = {}) => {
+
+  // The screen stack is the single source of truth for where Back goes. The
+  // browser history mirrors it one-for-one, so the hardware Back button and
+  // the in-app Back buttons always agree. `origin` remembers which screen
+  // pushed which, for screens reachable from more than one parent.
+  const screenStackRef = useRef(['splash']);
+  const originRef = useRef({});
+
+  const applyScreen = useCallback((screen, { replaceHistory = false } = {}) => {
+    currentScreenRef.current = screen;
+    setCurrentScreenState(screen);
+    // Splash and loading are progress indicators, not places the user can be.
+    // Leaving them out of the history stack is what stops Back from landing
+    // on a spinner.
+    if (!isTransientScreen(screen)) {
+      writeHistoryEntry(screen, replaceHistory);
+    }
+  }, []);
+
+  // Stable identity: every effect and child screen depends on this, so a new
+  // function each render would re-run effects and defeat memoisation.
+  const setCurrentScreen = useCallback((requestedScreen) => {
     const nextScreen = typeof requestedScreen === 'function'
       ? requestedScreen(currentScreenRef.current)
       : requestedScreen;
-    if (typeof nextScreen !== 'string' || nextScreen === currentScreenRef.current) return;
 
-    currentScreenRef.current = nextScreen;
-    setCurrentScreenState(nextScreen);
+    const plan = planNavigation(screenStackRef.current, nextScreen, originRef.current);
+    screenStackRef.current = plan.stack;
+    originRef.current = plan.origin;
 
-    // Loading and splash are transient screens: leave the current history entry
-    // pointing at the page the user should return to if they press Back.
-    if (typeof window === 'undefined' || ['splash', 'loading'].includes(nextScreen)) return;
-
-    const entry = {
-      ...(window.history.state && typeof window.history.state === 'object' ? window.history.state : {}),
-      leafyAppScreen: nextScreen,
-    };
-    const currentEntry = window.history.state;
-    const replace = options.replaceHistory
-      ?? (!screenHistoryReadyRef.current || nextScreen === 'onboarding');
-
-    if (currentEntry?.leafyAppScreen === nextScreen) {
-      screenHistoryReadyRef.current = true;
+    if (plan.mode === 'none') {
+      // Transient screens still render, they just never touch the stack.
+      // Unknown screens are a bug; refuse rather than render nothing.
+      if (isKnownScreen(nextScreen) && nextScreen !== currentScreenRef.current) {
+        currentScreenRef.current = nextScreen;
+        setCurrentScreenState(nextScreen);
+      }
       return;
     }
 
-    if (replace) {
-      window.history.replaceState(entry, '', window.location.href);
-    } else {
-      window.history.pushState(entry, '', window.location.href);
-    }
-    screenHistoryReadyRef.current = true;
-  };
+    // 'push' gains a history entry; 'back' and 'reset' reuse the current one
+    // so Back never has to walk past a duplicate.
+    applyScreen(nextScreen, { replaceHistory: plan.mode !== 'push' });
+  }, [applyScreen]);
 
   useEffect(() => {
-    const handlePopState = (event) => {
-      const previousScreen = event.state?.leafyAppScreen;
-      if (typeof previousScreen !== 'string') return;
-      currentScreenRef.current = previousScreen;
-      screenHistoryReadyRef.current = true;
-      setCurrentScreenState(previousScreen);
+    const handlePopState = () => {
+      const parent = planBackNavigation(screenStackRef.current);
+      if (!parent) {
+        // Already at a root screen. Trap the press instead of letting the
+        // browser leave the app and drop the user on a stale screen.
+        writeHistoryEntry(currentScreenRef.current, true);
+        return;
+      }
+      screenStackRef.current = screenStackRef.current.slice(0, -1);
+      currentScreenRef.current = parent;
+      setCurrentScreenState(parent);
+      // The entry we just popped into is authoritative; keep it in sync so a
+      // later reload or forward press resolves to the right screen.
+      writeHistoryEntry(parent, true);
     };
 
     window.history.replaceState(
@@ -219,7 +259,7 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
     if (['admin_gate', 'admin_panel'].includes(currentScreen) && isMobileAdminBlocked()) {
       setCurrentScreen('settings');
     }
-  }, [currentScreen]);
+  }, [currentScreen, setCurrentScreen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -316,7 +356,7 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
 
     const timer = setTimeout(expireTrial, remaining);
     return () => clearTimeout(timer);
-  }, [currentScreen]);
+  }, [currentScreen, setCurrentScreen]);
 
   useEffect(() => {
     const unsubscribeMessages = listenForDailyTriviaNotifications();
@@ -460,7 +500,7 @@ const [isHistoryLoading, setIsHistoryLoading] = useState(false);
       }
     }, 6000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [setCurrentScreen]);
 
   useEffect(() => {
   const loadHistory = async () => {
