@@ -37,6 +37,20 @@ def reset_guards():
     main._google_subject_cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def configured_admin_password(monkeypatch):
+    """Pin a known admin password so the guards run against a configured server.
+
+    `main` loads `backend/.env` at import time, so a developer checkout leaks
+    `ADMIN_PASSWORD` into the environment and these tests pass locally while
+    failing on CI, where the ignored `.env` does not exist. Setting the variable
+    explicitly makes the module hermetic and keeps the rate-limit assertions
+    meaningful: `/api/admin/auth` answers `503` until a password is configured,
+    so without this the per-client assertions below would never see `401`.
+    """
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-only-admin-password")
+
+
 @pytest.fixture
 def stub_subject(monkeypatch):
     """Resolve a deterministic Google subject per bearer token."""
